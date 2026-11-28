@@ -601,16 +601,18 @@ kokkos_src_dir=$(ospath ${source_dir}/kokkos-${kokkos_version})
 kokkos_build_dir=$(ospath ${build_dir}/kokkos-${kokkos_version})
 kokkos_install_dir=$(ospath ${install_dir}/kokkos-${kokkos_version}/)
 kokkos_tarball=$(ospath ${source_dir}/kokkos-${kokkos_version}.tar.gz)
+# builds with Kokkos install Viskores and Ascent per Kokkos version
+kokkos_dir_suffix=""
 
 if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
-kokkos_version_major="${kokkos_version%%.*}"
-if [[ ! "${kokkos_version_major}" =~ ^[0-9]+$ ]]; then
-  echo "**** Error: kokkos_version must be a release tag (e.g. 5.3.0), got: ${kokkos_version}"
+if [[ ! "${kokkos_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "**** Error: kokkos_version must be a Kokkos release tag (e.g. 5.3.0 or 4.7.04), got: ${kokkos_version}"
   exit 1
 fi
+kokkos_dir_suffix="-kokkos-${kokkos_version}"
 # Kokkos 5 requires C++20. Kokkos and the code that includes its headers
 # (Viskores, Ascent) use the same C++ standard.
-if [[ "${kokkos_version_major}" -ge 5 ]]; then
+if [[ "${kokkos_version%%.*}" -ge 5 ]]; then
   kokkos_cxx_std=20
 else
   kokkos_cxx_std=17
@@ -695,14 +697,9 @@ fi # if enable_hip || enable_sycl
 # Viskores
 ################
 viskores_version=1.2.0
-# with Kokkos, build a separate Viskores for each Kokkos version
-viskores_dir_suffix=""
-if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
-  viskores_dir_suffix="-kokkos-${kokkos_version}"
-fi
 viskores_src_dir=$(ospath ${source_dir}/viskores-${viskores_version})
-viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version}${viskores_dir_suffix})
-viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}${viskores_dir_suffix}/)
+viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version}${kokkos_dir_suffix})
+viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}${kokkos_dir_suffix}/)
 viskores_tarball=$(ospath ${source_dir}/viskores-v${viskores_version}.tar.gz)
 
 # build only if install doesn't exist
@@ -1076,8 +1073,8 @@ else
 fi
 
 # otherwise use ascent develop
-ascent_build_dir=$(ospath ${build_dir}/ascent-${ascent_version}/)
-ascent_install_dir=$(ospath ${install_dir}//ascent-${ascent_version}/)
+ascent_build_dir=$(ospath ${build_dir}/ascent-${ascent_version}${kokkos_dir_suffix}/)
+ascent_install_dir=$(ospath ${install_dir}//ascent-${ascent_version}${kokkos_dir_suffix}/)
 
 echo "**** Creating Ascent host-config (ascent-config.cmake)"
 #
@@ -1158,7 +1155,11 @@ if [[ "$enable_hip" == "ON" ]]; then
     echo 'set(CMAKE_HIP_ARCHITECTURES ' ${ROCM_ARCH} ' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(ROCM_PATH ' ${ROCM_PATH} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(KOKKOS_DIR ' ${kokkos_install_dir} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
-    # match the C++ standard of Kokkos
+fi
+
+if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
+    # match the C++ standard of Kokkos, which Ascent finds via KOKKOS_DIR
+    # or as a dependency of Viskores
     echo 'set(BLT_CXX_STD c++'${kokkos_cxx_std}' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
 fi
 
