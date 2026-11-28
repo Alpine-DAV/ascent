@@ -17,6 +17,6 @@ export CXXFLAGS="${CRAY_ROCM_INCLUDE_OPTS} -I/opt/cray/pe/mpich/8.1.28/ofi/crayc
 export LDFLAGS="${CRAY_ROCM_POST_LINK_OPTS}"
 #export HIPFLAGS="-I/opt/cray/pe/mpich/default/ofi/rocm-compiler/5.0/include/"
 # Kokkos 5 requires ROCm 6.2 or newer
-env enable_mpi=ON enable_find_mpi=OFF build_pyvenv=true ENABLE_PYTHON=ON kokkos_version=4.7.04 ./build_ascent_hip.sh
+env enable_mpi=ON enable_find_mpi=OFF build_pyvenv=true ENABLE_PYTHON=ON kokkos_version="${kokkos_version:-4.7.04}" ./build_ascent_hip.sh
 
 

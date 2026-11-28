@@ -299,6 +299,20 @@ if(UMPIRE_DIR)
     find_dependency(umpire REQUIRED
                     NO_DEFAULT_PATH
                     PATHS ${_UMPIRE_SEARCH_PATH})
+
+    # As in Ascent's build (SetupUmpire.cmake): disable the consteval
+    # checks of the fmt bundled with Umpire, which clang rejects in HIP
+    # sources with C++20, since installed Ascent headers include Umpire.
+    if(ASCENT_HIP_ENABLED AND TARGET umpire)
+        set(_umpire_fmt_def "$<$<COMPILE_LANGUAGE:HIP>:FMT_CONSTEVAL=>")
+        get_target_property(_umpire_defs umpire INTERFACE_COMPILE_DEFINITIONS)
+        if(NOT _umpire_fmt_def IN_LIST _umpire_defs)
+            set_property(TARGET umpire APPEND PROPERTY
+                         INTERFACE_COMPILE_DEFINITIONS "${_umpire_fmt_def}")
+        endif()
+        unset(_umpire_fmt_def)
+        unset(_umpire_defs)
+    endif()
 endif()
 
 ###############################################################################

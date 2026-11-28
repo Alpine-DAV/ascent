@@ -14,6 +14,6 @@ export CXXFLAGS="-I${ROCM_PATH}/include -Wno-pass-failed"
 export LDFLAGS="-L${ROCM_PATH}/lib -lamdhip64"
 export HIPFLAGS="-I/opt/cray/pe/mpich/default/ofi/rocm-compiler/5.0/include/"
 # Kokkos 5 requires ROCm 6.2 or newer
-env enable_mpi=ON enable_find_mpi=OFF kokkos_version=4.7.04 ./build_ascent_hip.sh
+env enable_mpi=ON enable_find_mpi=OFF kokkos_version="${kokkos_version:-4.7.04}" ./build_ascent_hip.sh
 
 
