@@ -11,7 +11,7 @@ and this project aspires to adhere to [Semantic Versioning](https://semver.org/s
 - CMake now stops with an error if Ascent compiles CUDA or HIP sources (or, for Kokkos 5, any sources) with an older C++ standard than Kokkos was built with.
 
 ### Changed
-- `build_ascent.sh` now builds Kokkos 5.3.0 with C++20 by default. Set `kokkos_version=4.7.04` to build Kokkos 4.7 with C++17, as the scripts for systems with ROCm older than 6.2 do. HIP and SYCL builds install Viskores per Kokkos version (e.g., `viskores-1.2.0-kokkos-5.3.0`).
+- `build_ascent.sh` now builds Kokkos 5.3.0 with C++20 by default. Set `kokkos_version=4.7.04` to build Kokkos 4.7 with C++17, as the scripts for systems with ROCm older than 6.2 do. HIP and SYCL builds install Viskores per Kokkos version (e.g., `viskores-1.2.0-kokkos-5.3.0`). To switch the Kokkos version of an existing build, remove its Ascent build and install directories.
 
 ### Fixed
 - Fixed a division by zero in `Ascent::open` when Ascent uses a Kokkos without a CUDA or HIP backend (e.g., only Serial or OpenMP).
