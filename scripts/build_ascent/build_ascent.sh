@@ -1160,8 +1160,7 @@ if [[ "$enable_hip" == "ON" ]]; then
 fi
 
 if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
-    # match the C++ standard of Kokkos, which Ascent finds via KOKKOS_DIR
-    # or as a dependency of Viskores
+    # use the C++ standard that Kokkos is built with
     echo 'set(BLT_CXX_STD c++'${kokkos_cxx_std}' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
 fi
 

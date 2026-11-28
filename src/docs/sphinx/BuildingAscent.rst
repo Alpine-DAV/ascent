@@ -235,7 +235,7 @@ CMake Options for Third-party Library Paths
      - Path to a Viskores install (optional)
 
    * - ``KOKKOS_DIR``
-     - Path to a Kokkos 4.7 or 5 install (optional). Kokkos 5 requires C++20: configure Ascent with ``BLT_CXX_STD=c++20``.
+     - Path to a Kokkos 4.7 or 5 install (optional). Ascent must use at least the C++ standard Kokkos was built with, which is C++20 for Kokkos 5: configure Ascent with ``BLT_CXX_STD=c++20``.
 
    * - ``ADIOS2_DIR``
      - Path to a ADIOS 2 install (optional)

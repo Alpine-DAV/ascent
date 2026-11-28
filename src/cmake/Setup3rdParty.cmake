@@ -155,8 +155,10 @@ endif()
 # check CXX, so that all of Ascent is compiled with one standard.
 if(Kokkos_FOUND)
     set(_kokkos_std "")
+    set(_kokkos_desc "Kokkos ${Kokkos_VERSION}")
     if("${Kokkos_CXX_STANDARD}" MATCHES "^[0-9]+$")
         set(_kokkos_std "${Kokkos_CXX_STANDARD}")
+        set(_kokkos_desc "${_kokkos_desc} (built with C++${Kokkos_CXX_STANDARD})")
     endif()
     set(_kokkos_std_langs)
     if(Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
@@ -193,8 +195,7 @@ if(Kokkos_FOUND)
                 set(_lang_hint "${_lang_hint} and set CMAKE_${_lang}_STANDARD to ${_kokkos_std} or newer (or leave it unset)")
             endif()
             message(FATAL_ERROR
-                    "Kokkos ${Kokkos_VERSION} (built with C++${Kokkos_CXX_STANDARD}) "
-                    "requires C++${_kokkos_std} or newer, but "
+                    "${_kokkos_desc} requires C++${_kokkos_std} or newer, but "
                     "${_lang} sources are compiled with ${_lang_std} "
                     "(BLT_CXX_STD=${BLT_CXX_STD}, "
                     "CMAKE_${_lang}_STANDARD=${CMAKE_${_lang}_STANDARD}). "
@@ -205,5 +206,6 @@ if(Kokkos_FOUND)
     unset(_lang_std)
     unset(_lang_hint)
     unset(_kokkos_std)
+    unset(_kokkos_desc)
     unset(_kokkos_std_langs)
 endif()
