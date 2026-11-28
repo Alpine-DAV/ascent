@@ -169,14 +169,22 @@ if(Kokkos_FOUND AND Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
             else()
                 set(_lang_std "C++${_lang_std}")
             endif()
+            # BLT_CXX_STD sets CMAKE_CXX_STANDARD, and CMAKE_CUDA_STANDARD
+            # and CMAKE_HIP_STANDARD only if they are not set already
+            set(_lang_hint "-DBLT_CXX_STD=c++20")
+            if(NOT _lang STREQUAL "CXX")
+                set(_lang_hint "${_lang_hint} and set CMAKE_${_lang}_STANDARD to 20 or newer (or leave it unset)")
+            endif()
             message(FATAL_ERROR
                     "Kokkos ${Kokkos_VERSION} requires C++20 or newer, but "
                     "${_lang} sources are compiled with ${_lang_std} "
-                    "(BLT_CXX_STD=${BLT_CXX_STD}). "
-                    "Configure Ascent with -DBLT_CXX_STD=c++20.")
+                    "(BLT_CXX_STD=${BLT_CXX_STD}, "
+                    "CMAKE_${_lang}_STANDARD=${CMAKE_${_lang}_STANDARD}). "
+                    "Configure Ascent with ${_lang_hint}.")
         endif()
     endforeach()
     unset(_lang)
     unset(_lang_std)
+    unset(_lang_hint)
     unset(_kokkos_std_langs)
 endif()

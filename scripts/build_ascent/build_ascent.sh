@@ -597,24 +597,25 @@ fi # build_conduit
 ###############################
 # Kokkos 4.7 is still supported, e.g.: env kokkos_version=4.7.04
 kokkos_version="${kokkos_version:=5.3.0}"
-kokkos_version_major="${kokkos_version%%.*}"
-if [[ ! "${kokkos_version_major}" =~ ^[0-9]+$ ]]; then
-  echo "**** Error: kokkos_version must be a release tag (e.g. 5.3.0), got: ${kokkos_version}"
-  exit 1
-fi
-# Kokkos 5 requires C++20. Kokkos and all code that includes its headers
-# (Viskores, Ascent) use the same standard.
-if [[ "${kokkos_version_major}" -ge 5 ]]; then
-  kokkos_cxx_std=20
-else
-  kokkos_cxx_std=17
-fi
 kokkos_src_dir=$(ospath ${source_dir}/kokkos-${kokkos_version})
 kokkos_build_dir=$(ospath ${build_dir}/kokkos-${kokkos_version})
 kokkos_install_dir=$(ospath ${install_dir}/kokkos-${kokkos_version}/)
 kokkos_tarball=$(ospath ${source_dir}/kokkos-${kokkos_version}.tar.gz)
 
 if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
+kokkos_version_major="${kokkos_version%%.*}"
+if [[ ! "${kokkos_version_major}" =~ ^[0-9]+$ ]]; then
+  echo "**** Error: kokkos_version must be a release tag (e.g. 5.3.0), got: ${kokkos_version}"
+  exit 1
+fi
+# Kokkos 5 requires C++20. Kokkos and the code that includes its headers
+# (Viskores, Ascent) use the same C++ standard.
+if [[ "${kokkos_version_major}" -ge 5 ]]; then
+  kokkos_cxx_std=20
+else
+  kokkos_cxx_std=17
+fi
+
 # build only if install doesn't exist
 if [ ! -d ${kokkos_install_dir} ]; then
 if ${build_kokkos}; then
@@ -694,9 +695,14 @@ fi # if enable_hip || enable_sycl
 # Viskores
 ################
 viskores_version=1.2.0
+# with Kokkos, build a separate Viskores for each Kokkos version
+viskores_dir_suffix=""
+if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
+  viskores_dir_suffix="-kokkos-${kokkos_version}"
+fi
 viskores_src_dir=$(ospath ${source_dir}/viskores-${viskores_version})
-viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version})
-viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}/)
+viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version}${viskores_dir_suffix})
+viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}${viskores_dir_suffix}/)
 viskores_tarball=$(ospath ${source_dir}/viskores-v${viskores_version}.tar.gz)
 
 # build only if install doesn't exist
@@ -1152,9 +1158,6 @@ if [[ "$enable_hip" == "ON" ]]; then
     echo 'set(CMAKE_HIP_ARCHITECTURES ' ${ROCM_ARCH} ' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(ROCM_PATH ' ${ROCM_PATH} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(KOKKOS_DIR ' ${kokkos_install_dir} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
-fi
-
-if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
     # match the C++ standard of Kokkos
     echo 'set(BLT_CXX_STD c++'${kokkos_cxx_std}' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
 fi
