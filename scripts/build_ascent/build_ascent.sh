@@ -601,7 +601,9 @@ kokkos_src_dir=$(ospath ${source_dir}/kokkos-${kokkos_version})
 kokkos_build_dir=$(ospath ${build_dir}/kokkos-${kokkos_version})
 kokkos_install_dir=$(ospath ${install_dir}/kokkos-${kokkos_version}/)
 kokkos_tarball=$(ospath ${source_dir}/kokkos-${kokkos_version}.tar.gz)
-# builds with Kokkos install Viskores and Ascent per Kokkos version
+# builds with Kokkos install Viskores per Kokkos version, since Viskores
+# links Kokkos. (To switch the Kokkos version of an existing Ascent build,
+# remove its build and install directories.)
 kokkos_dir_suffix=""
 
 if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
@@ -1073,8 +1075,8 @@ else
 fi
 
 # otherwise use ascent develop
-ascent_build_dir=$(ospath ${build_dir}/ascent-${ascent_version}${kokkos_dir_suffix}/)
-ascent_install_dir=$(ospath ${install_dir}//ascent-${ascent_version}${kokkos_dir_suffix}/)
+ascent_build_dir=$(ospath ${build_dir}/ascent-${ascent_version}/)
+ascent_install_dir=$(ospath ${install_dir}//ascent-${ascent_version}/)
 
 echo "**** Creating Ascent host-config (ascent-config.cmake)"
 #

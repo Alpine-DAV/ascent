@@ -17,5 +17,7 @@ module reset
 module use /soft/modulefiles
 module load spack-pe-gcc cmake
 module load oneapi/eng-compiler/2023.12.15.002
+# Note: Kokkos 4.7 and newer require oneAPI 2024.2.1 or newer for SYCL,
+# so this compiler needs an update before Kokkos builds here.
 
 env CC=`which icx` CXX=`which icpx` FTN=`which ifx` enable_sycl=ON enable_mpi=ON enable_fortran=ON raja_enable_vectorization=OFF enable_tests=ON enable_verbose=ON ./build_ascent_sycl.sh

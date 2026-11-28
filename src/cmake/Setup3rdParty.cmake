@@ -145,25 +145,42 @@ if (CATALYST_DIR)
 endif()
 
 ################################
-# Kokkos 5 requires C++20
+# C++ standard required by Kokkos
 ################################
+# Code that includes the Kokkos headers needs at least the C++ standard
+# that Kokkos was built with, which is C++20 or newer since Kokkos 5.
 # Kokkos is found via KOKKOS_DIR or as a dependency of Viskores. Its
-# targets raise the C++ standard of CXX sources only, so check every
-# language that can include Kokkos headers, including CUDA and HIP.
-if(Kokkos_FOUND AND Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
-    set(_kokkos_std_langs CXX)
+# targets raise the C++ standard of CXX sources, but not of CUDA and HIP
+# sources, so check those for every Kokkos version. For Kokkos 5, also
+# check CXX, so that all of Ascent is compiled with one standard.
+if(Kokkos_FOUND)
+    set(_kokkos_std "")
+    if("${Kokkos_CXX_STANDARD}" MATCHES "^[0-9]+$")
+        set(_kokkos_std "${Kokkos_CXX_STANDARD}")
+    endif()
+    set(_kokkos_std_langs)
+    if(Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
+        if("${_kokkos_std}" STREQUAL "" OR _kokkos_std LESS 20)
+            set(_kokkos_std 20)
+        endif()
+        list(APPEND _kokkos_std_langs CXX)
+    endif()
     if(ENABLE_CUDA)
         list(APPEND _kokkos_std_langs CUDA)
     endif()
     if(ENABLE_HIP)
         list(APPEND _kokkos_std_langs HIP)
     endif()
+    if("${_kokkos_std}" STREQUAL "")
+        # Kokkos did not export its standard: nothing to check against
+        set(_kokkos_std_langs)
+    endif()
     foreach(_lang ${_kokkos_std_langs})
         set(_lang_std "${CMAKE_${_lang}_STANDARD}")
         # note: C++98 is "98", which compares greater than 20
         if("${_lang_std}" STREQUAL "" OR
            "${_lang_std}" STREQUAL "98" OR
-           "${_lang_std}" LESS 20)
+           _lang_std LESS _kokkos_std)
             if("${_lang_std}" STREQUAL "")
                 set(_lang_std "the compiler default")
             else()
@@ -171,12 +188,13 @@ if(Kokkos_FOUND AND Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
             endif()
             # BLT_CXX_STD sets CMAKE_CXX_STANDARD, and CMAKE_CUDA_STANDARD
             # and CMAKE_HIP_STANDARD only if they are not set already
-            set(_lang_hint "-DBLT_CXX_STD=c++20")
+            set(_lang_hint "-DBLT_CXX_STD=c++${_kokkos_std}")
             if(NOT _lang STREQUAL "CXX")
-                set(_lang_hint "${_lang_hint} and set CMAKE_${_lang}_STANDARD to 20 or newer (or leave it unset)")
+                set(_lang_hint "${_lang_hint} and set CMAKE_${_lang}_STANDARD to ${_kokkos_std} or newer (or leave it unset)")
             endif()
             message(FATAL_ERROR
-                    "Kokkos ${Kokkos_VERSION} requires C++20 or newer, but "
+                    "Kokkos ${Kokkos_VERSION} (built with C++${Kokkos_CXX_STANDARD}) "
+                    "requires C++${_kokkos_std} or newer, but "
                     "${_lang} sources are compiled with ${_lang_std} "
                     "(BLT_CXX_STD=${BLT_CXX_STD}, "
                     "CMAKE_${_lang}_STANDARD=${CMAKE_${_lang}_STANDARD}). "
@@ -186,5 +204,6 @@ if(Kokkos_FOUND AND Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
     unset(_lang)
     unset(_lang_std)
     unset(_lang_hint)
+    unset(_kokkos_std)
     unset(_kokkos_std_langs)
 endif()

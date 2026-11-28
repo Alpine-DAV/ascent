@@ -10,7 +10,7 @@ and this project aspires to adhere to [Semantic Versioning](https://semver.org/s
 - Added support for Kokkos 5. Kokkos 5 requires C++20, configure Ascent with `BLT_CXX_STD=c++20` to use it. Kokkos 4.7 is still supported.
 
 ### Changed
-- `build_ascent.sh` now builds Kokkos 5.3.0 with C++20 by default. Set `kokkos_version=4.7.04` to build Kokkos 4.7 with C++17, as the scripts for systems with ROCm older than 6.2 do.
+- `build_ascent.sh` now builds Kokkos 5.3.0 with C++20 by default. Set `kokkos_version=4.7.04` to build Kokkos 4.7 with C++17, as the scripts for systems with ROCm older than 6.2 do. HIP and SYCL builds install Viskores per Kokkos version (e.g., `viskores-1.2.0-kokkos-5.3.0`).
 
 ## [0.9.6] - Released 2026-10-07
 ### Preferred dependency versions for ascent@0.9.6
