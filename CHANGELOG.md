@@ -15,6 +15,7 @@ and this project aspires to adhere to [Semantic Versioning](https://semver.org/s
 
 ### Fixed
 - Fixed a division by zero in `Ascent::open` when Ascent uses a Kokkos without a CUDA or HIP backend (e.g., only Serial or OpenMP).
+- Fixed compiling HIP sources that include Umpire with C++20: the consteval format string checks of the fmt bundled with Umpire are disabled for HIP sources.
 
 ## [0.9.6] - Released 2026-10-07
 ### Preferred dependency versions for ascent@0.9.6
