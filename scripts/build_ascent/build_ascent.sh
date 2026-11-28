@@ -637,6 +637,8 @@ if [[ "$enable_hip" == "ON" ]]; then
   kokkos_extra_cmake_args="-DKokkos_ENABLE_HIP=ON"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ENABLE_HIP_RELOCATABLE_DEVICE_CODE=OFF"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_COMPILER=${ROCM_PATH}/bin/hipcc"
+  # Kokkos 5 finds HIP via find_package(hip PATHS ${ROCM_PATH})
+  kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DROCM_PATH=${ROCM_PATH}"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_EXTENSIONS=OFF"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_STANDARD=${kokkos_cxx_std}"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ENABLE_ROCTHRUST=OFF"
