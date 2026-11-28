@@ -19,6 +19,9 @@ jobs:
             container: alpinedav/ascent-devel:ubuntu-22.04-rocm-6.3.4-x86_64
           - name: rocm 7.2.4-shared
             container: alpinedav/ascent-devel:ubuntu-22.04-rocm-7.2.4-x86_64
+          - name: rocm 6.3.4-shared-kokkos-4.7
+            container: alpinedav/ascent-devel:ubuntu-22.04-rocm-6.3.4-x86_64
+            kokkos_version: 4.7.04
     env:
       CMAKE_VERSION: 3.31.8
     steps:
@@ -35,6 +38,7 @@ jobs:
       run: |
         export PATH=$PATH:cmake-${CMAKE_VERSION}-linux-x86_64/bin/
         env enable_hip=ON \
+            kokkos_version=${{ matrix.kokkos_version }} \
             enable_mpi=OFF \
             enable_fortran=OFF \
             enable_tests=OFF \

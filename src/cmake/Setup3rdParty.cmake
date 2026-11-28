@@ -143,3 +143,40 @@ endif()
 if (CATALYST_DIR)
   include(cmake/thirdparty/SetupCatalyst.cmake)
 endif()
+
+################################
+# Kokkos 5 requires C++20
+################################
+# Kokkos is found via KOKKOS_DIR or as a dependency of Viskores. Its
+# targets raise the C++ standard of CXX sources only, so check every
+# language that can include Kokkos headers, including CUDA and HIP.
+if(Kokkos_FOUND AND Kokkos_VERSION VERSION_GREATER_EQUAL 5.0.0)
+    set(_kokkos_std_langs CXX)
+    if(ENABLE_CUDA)
+        list(APPEND _kokkos_std_langs CUDA)
+    endif()
+    if(ENABLE_HIP)
+        list(APPEND _kokkos_std_langs HIP)
+    endif()
+    foreach(_lang ${_kokkos_std_langs})
+        set(_lang_std "${CMAKE_${_lang}_STANDARD}")
+        # note: C++98 is "98", which compares greater than 20
+        if("${_lang_std}" STREQUAL "" OR
+           "${_lang_std}" STREQUAL "98" OR
+           "${_lang_std}" LESS 20)
+            if("${_lang_std}" STREQUAL "")
+                set(_lang_std "the compiler default")
+            else()
+                set(_lang_std "C++${_lang_std}")
+            endif()
+            message(FATAL_ERROR
+                    "Kokkos ${Kokkos_VERSION} requires C++20 or newer, but "
+                    "${_lang} sources are compiled with ${_lang_std} "
+                    "(BLT_CXX_STD=${BLT_CXX_STD}). "
+                    "Configure Ascent with -DBLT_CXX_STD=c++20.")
+        endif()
+    endforeach()
+    unset(_lang)
+    unset(_lang_std)
+    unset(_kokkos_std_langs)
+endif()

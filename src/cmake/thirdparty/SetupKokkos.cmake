@@ -37,3 +37,5 @@ find_package(Kokkos REQUIRED
          NO_DEFAULT_PATH
          COMPONENTS separable_compilation
          PATHS ${KOKKOS_CMAKE_CONFIG_DIR})
+
+MESSAGE(STATUS "Found Kokkos ${Kokkos_VERSION} at ${KOKKOS_CMAKE_CONFIG_DIR}")
