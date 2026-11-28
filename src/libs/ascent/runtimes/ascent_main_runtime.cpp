@@ -268,9 +268,12 @@ AscentRuntime::Initialize(const conduit::Node &options)
 #endif
 
 #if defined(ASCENT_KOKKOS_ENABLED) && defined(ASCENT_VISKORES_ENABLED)
-    int device_count = vtkh::KokkosDeviceCount();
-    int rank_device = m_rank % device_count;
-    vtkh::SelectKokkosDevice(rank_device);
+    {
+      // Kokkos with only host backends (e.g., Serial, OpenMP) has no devices
+      int device_count = vtkh::KokkosDeviceCount();
+      int rank_device = device_count > 0 ? m_rank % device_count : 0;
+      vtkh::SelectKokkosDevice(rank_device);
+    }
 #endif
 
 #if defined(ASCENT_UMPIRE_ENABLED)
