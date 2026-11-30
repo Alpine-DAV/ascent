@@ -107,6 +107,18 @@ void MIR::DoExecute()
     viskores::Id domain_id;
     viskores::cont::DataSet dom;
     this->m_input->GetDomain(i, dom, domain_id);
+
+    // PreExecute only checks that the matset fields exist in some domain:
+    // skip domains without a matset, like other filters skip domains
+    // without their field
+    if(!dom.HasField(m_lengths_name) ||
+       !dom.HasField(m_offsets_name) ||
+       !dom.HasField(m_ids_name) ||
+       !dom.HasField(m_vfs_name))
+    {
+      continue;
+    }
+
     viskores::filter::contour::MIRFilter mir; 
     mir.SetLengthCellSetName(m_lengths_name);
     mir.SetPositionCellSetName(m_offsets_name);
