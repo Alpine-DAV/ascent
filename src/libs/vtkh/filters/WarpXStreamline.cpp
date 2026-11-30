@@ -45,13 +45,19 @@ void GenerateChargedParticles(const viskores::cont::ArrayHandle<viskores::Vec3f>
 
   auto numValues = pos.GetNumberOfValues();
 
-  seeds.Allocate(numValues);
+  // append to the seeds of the domains before this one (id_offset of them)
+  seeds.Allocate(id_offset + numValues, viskores::CopyFlag::On);
   auto sPortal = seeds.WritePortal();
 
   for (viskores::Id i = 0; i < numValues; i++)
   {
-    viskores::ChargedParticle electron(
-      pPortal.Get(i), i, mPortal.Get(i), qPortal.Get(i), wPortal.Get(i), uPortal.Get(i));
+    // IDs are unique on this rank
+    viskores::ChargedParticle electron(pPortal.Get(i),
+                                       i + id_offset,
+                                       mPortal.Get(i),
+                                       qPortal.Get(i),
+                                       wPortal.Get(i),
+                                       uPortal.Get(i));
     sPortal.Set(i + id_offset, electron);
   }
   
