@@ -1,4 +1,5 @@
 #include "viskoresPointTransform.hpp"
+#include <vtkh/utils/viskores_matrix_utils.hpp>
 #include <viskores/filter/field_transform/PointTransform.h>
 
 namespace vtkh
@@ -13,7 +14,8 @@ viskoresPointTransform::Run(viskores::cont::DataSet &input,
 
   trans.SetChangeCoordinateSystem(true);
   trans.SetFieldsToPass(map_fields);
-  trans.SetTransform(transform);
+  // PointTransform takes a matrix of viskores::FloatDefault
+  trans.SetTransform(ToFloatDefault(transform));
 
   auto output = trans.Execute(input);
   auto bounds = output.GetCoordinateSystem(0).GetBounds();

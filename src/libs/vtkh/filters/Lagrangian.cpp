@@ -3,6 +3,7 @@
 #include <vtkh/filters/Lagrangian.hpp>
 #include <vtkh/vtkh.hpp>
 #include <vtkh/Error.hpp>
+#include <viskores/cont/ArrayCopy.h>
 #include <viskores/filter/flow/Lagrangian.h>
 #include <viskores/Particle.h>
 
@@ -130,13 +131,25 @@ void Lagrangian::DoExecute()
     this->m_input->GetDomain(i, dom, domain_id);
     if(dom.HasField(m_field_name))
     {
-      using vectorField_d = viskores::cont::ArrayHandle<viskores::Vec<viskores::Float64, 3>>;
-      using vectorField_f = viskores::cont::ArrayHandle<viskores::Vec<viskores::Float32, 3>>;
+      // any 3-component float32 or float64 vector field, in any storage
+      // (e.g., interleaved, SOA or runtime Vec), is converted below
       auto field = dom.GetField(m_field_name).GetData();
-      if(!field.IsType<vectorField_d>() && !field.IsType<vectorField_f>())
+      if(field.GetNumberOfComponentsFlat() != 3 ||
+         (!field.IsBaseComponentType<viskores::Float32>() &&
+          !field.IsBaseComponentType<viskores::Float64>()))
       {
-        throw Error("Vector field type does not match <viskores::Vec<viskores::Float32,3>> or <viskores::Vec<viskores::Float64,3>>");
+        throw Error("Vector field for Lagrangian analysis must have 3 float32 or float64 components");
       }
+
+      // Viskores' Lagrangian filter requires the vector field as
+      // ArrayHandle<viskores::Vec3f>, with viskores::FloatDefault components
+      // (float32 if Viskores was built without
+      // Viskores_USE_DOUBLE_PRECISION): convert it if needed.
+      viskores::cont::ArrayHandle<viskores::Vec3f> field_float_default;
+      viskores::cont::ArrayCopyShallowIfPossible(field, field_float_default);
+      dom.AddField(viskores::cont::Field(m_field_name,
+                                         dom.GetField(m_field_name).GetAssociation(),
+                                         field_float_default));
     }
     else
     {

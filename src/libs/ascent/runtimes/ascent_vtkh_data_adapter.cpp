@@ -18,6 +18,7 @@
 #include <limits.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdlib>
 #include <sstream>
 #include <type_traits>
@@ -35,7 +36,6 @@
 #include <ascent_logging_old.hpp>
 
 // Viskores includes
-#define VISKORES_USE_DOUBLE_PRECISION
 #include <viskores/cont/DataSet.h>
 #include <viskores/cont/Algorithm.h>
 #include <viskores/cont/ArrayCopy.h>
@@ -136,6 +136,86 @@ void CopyArray(viskores::cont::ArrayHandle<T> &viskores_handle, const T* vals_pt
   }
 
   viskores_handle = viskores::cont::make_ArrayHandle(vals_ptr, size, copy);
+}
+
+// Get the values of one axis of a rectilinear coordset as a
+// viskores::FloatDefault array: zero-copy (if requested) when the values are
+// of that type, contiguous (no stride) and aligned (any byte offset that is a
+// multiple of alignof(FloatDefault)), otherwise copied or converted into a new
+// array.
+//
+// Viskores and VTK-h only treat a cartesian product of
+// ArrayHandle<viskores::FloatDefault> as rectilinear (e.g., Viskores'
+// DataSetBuilderRectilinear and CellLocatorGeneral, and VTK-h's
+// VISKORESDataSetInfo::IsRectilinear and VolumeRenderer). FloatDefault is
+// float64 if Viskores was built with Viskores_USE_DOUBLE_PRECISION=ON and
+// float32 otherwise.
+viskores::cont::ArrayHandle<viskores::FloatDefault>
+BlueprintCoordValuesToFloatDefaultArray(const conduit::Node &n_vals,
+                                        const std::string &axis_name,
+                                        bool zero_copy)
+{
+  using FloatDefault = viskores::FloatDefault;
+  constexpr bool is_float64 = std::is_same<FloatDefault, float64>::value;
+  static_assert(is_float64 || std::is_same<FloatDefault, float32>::value,
+                "viskores::FloatDefault is expected to be float32 or float64");
+
+  const conduit::DataType &dtype = n_vals.dtype();
+  const index_t num_vals = dtype.number_of_elements();
+  const bool is_float_default = is_float64 ? dtype.is_float64() : dtype.is_float32();
+  // unlike Node::is_compact(), this allows a byte offset, e.g. a view into a
+  // larger buffer
+  const bool is_contiguous = num_vals <= 1 ||
+                             dtype.stride() == dtype.element_bytes();
+  // a byte offset can leave the values misaligned, e.g. float64 values after
+  // an odd number of int32 values in a packed buffer: reading them through a
+  // FloatDefault pointer is undefined behavior
+  const bool is_aligned =
+      reinterpret_cast<std::uintptr_t>(n_vals.element_ptr(0)) % alignof(FloatDefault) == 0;
+
+  viskores::cont::ArrayHandle<FloatDefault> viskores_handle;
+  if(is_float_default && is_contiguous && is_aligned)
+  {
+    viskores_handle = viskores::cont::make_ArrayHandle(
+        static_cast<const FloatDefault*>(n_vals.element_ptr(0)),
+        static_cast<viskores::Id>(num_vals),
+        zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On);
+    return viskores_handle;
+  }
+
+  if(zero_copy)
+  {
+    ASCENT_LOG_DEBUG("Zero-copy requested, but " << axis_name <<
+                     " coordinate data is " <<
+                     (!is_contiguous ? "strided " : (!is_aligned ? "misaligned " : "")) <<
+                     dtype.name() << " and Viskores expects contiguous, aligned " <<
+                     (is_float64 ? "float64" : "float32") <<
+                     " (viskores::FloatDefault). Copying " << axis_name <<
+                     " coordinate data.");
+  }
+  viskores_handle.Allocate(num_vals);
+  FloatDefault *viskores_ptr = vtkh::GetVISKORESPointer(viskores_handle);
+  if(is_float_default && is_contiguous)
+  {
+    // misaligned: copy the bytes
+    memcpy(viskores_ptr, n_vals.element_ptr(0), sizeof(FloatDefault) * num_vals);
+  }
+  else
+  {
+    Node n_tmp;
+    n_tmp.set_external(is_float64 ? DataType::float64(num_vals)
+                                  : DataType::float32(num_vals),
+                       viskores_ptr);
+    if(is_float64)
+    {
+      n_vals.to_float64_array(n_tmp);
+    }
+    else
+    {
+      n_vals.to_float32_array(n_tmp);
+    }
+  }
+  return viskores_handle;
 }
 
 // Convert a Conduit integer array into a standard vector.
@@ -1622,119 +1702,37 @@ VTKHDataAdapter::RectilinearBlueprintToViskoresDataSet
 
     if (is_cartesian)
     {
-        if (zero_copy &&
-            (!n_coords["values/x"].dtype().is_float64() || 
-             !n_coords["values/y"].dtype().is_float64()))
-        {
-            ASCENT_INFO("Zero-copy requested, but either x or y coordinate data is not float64." <<
-                        "x type: " << n_coords["values/x"].dtype().name() << 
-                        ", y type: " << n_coords["values/y"].dtype().name() << 
-                        ". Turning zero-copy off.");
-            zero_copy = false;
-        }
-
         int x_npts = n_coords["values/x"].dtype().number_of_elements();
         int y_npts = n_coords["values/y"].dtype().number_of_elements();
         int z_npts = 0;
 
-        const float64 *x_coords_ptr;
-        Node temp_x;
-        if (n_coords["values/x"].dtype().is_float64())
-        {
-            x_coords_ptr = n_coords["values/x"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/x"].to_float64_array(temp_x);
-            x_coords_ptr = temp_x.value();
-        }
-        
-        const float64 *y_coords_ptr;
-        Node temp_y;
-        if (n_coords["values/y"].dtype().is_float64())
-        {
-            y_coords_ptr = n_coords["values/y"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/y"].to_float64_array(temp_y);
-            y_coords_ptr = temp_y.value();
-        }
+        using FloatDefaultHandle = viskores::cont::ArrayHandle<viskores::FloatDefault>;
+        FloatDefaultHandle x_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/x"], "x", zero_copy);
+        FloatDefaultHandle y_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/y"], "y", zero_copy);
+        FloatDefaultHandle z_coords_handle;
 
         int32 ndims = 2;
-        const float64 *z_coords_ptr = NULL;
-        Node temp_z;
         if(n_coords.has_path("values/z"))
         {
-            if (zero_copy && !n_coords["values/z"].dtype().is_float64())
-            {
-                ASCENT_INFO("Zero-copy requested, but z coordinate data is " <<
-                            n_coords["values/z"].dtype().name() <<
-                            " not float64. Turning zero-copy off.");
-                zero_copy = false;
-            }
             ndims = 3;
             z_npts = n_coords["values/z"].dtype().number_of_elements();
-            if (n_coords["values/z"].dtype().is_float64())
-            {
-                z_coords_ptr = n_coords["values/z"].as_float64_ptr();
-            }
-            else
-            {
-                n_coords["values/z"].to_float64_array(temp_z);
-                z_coords_ptr = temp_z.value();
-            }
-        }
-
-        viskores::cont::ArrayHandle<viskores::Float64> x_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> y_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> z_coords_handle;
-
-        if(zero_copy)
-        {
-            x_coords_handle = viskores::cont::make_ArrayHandle(x_coords_ptr, x_npts, viskores::CopyFlag::Off);
-            y_coords_handle = viskores::cont::make_ArrayHandle(y_coords_ptr, y_npts, viskores::CopyFlag::Off);
-        }
-        else
-        {
-            x_coords_handle.Allocate(x_npts);
-            y_coords_handle.Allocate(y_npts);
-
-            viskores::Float64 *x = vtkh::GetVISKORESPointer(x_coords_handle);
-            memcpy(x, x_coords_ptr, sizeof(float64) * x_npts);
-            viskores::Float64 *y = vtkh::GetVISKORESPointer(y_coords_handle);
-            memcpy(y, y_coords_ptr, sizeof(float64) * y_npts);
-        }
-
-        if(ndims == 3)
-        {
-            if(zero_copy)
-            {
-                z_coords_handle = viskores::cont::make_ArrayHandle(z_coords_ptr, z_npts, viskores::CopyFlag::Off);
-            }
-            else
-            {
-                z_coords_handle.Allocate(z_npts);
-                viskores::Float64 *z = vtkh::GetVISKORESPointer(z_coords_handle);
-                memcpy(z, z_coords_ptr, sizeof(float64) * z_npts);
-            }
+            z_coords_handle =
+                detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/z"], "z", zero_copy);
         }
         else
         {
             z_coords_handle.Allocate(1);
-            z_coords_handle.WritePortal().Set(0, 0.0);
+            z_coords_handle.WritePortal().Set(0, viskores::FloatDefault(0));
         }
 
-        static_assert(std::is_same<viskores::FloatDefault, double>::value,
-                    "Viskores needs to be configured with 'Viskores_USE_DOUBLE_PRECISION=ON'");
-        viskores::cont::ArrayHandleCartesianProduct<
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault> > coords;
-
-        coords = viskores::cont::make_ArrayHandleCartesianProduct(x_coords_handle,
-                                                            y_coords_handle,
-                                                            z_coords_handle);
+        viskores::cont::ArrayHandleCartesianProduct<FloatDefaultHandle,
+                                                    FloatDefaultHandle,
+                                                    FloatDefaultHandle> coords =
+            viskores::cont::make_ArrayHandleCartesianProduct(x_coords_handle,
+                                                             y_coords_handle,
+                                                             z_coords_handle);
 
         viskores::cont::CoordinateSystem coordinate_system(coords_name.c_str(), coords);
         result->AddCoordinateSystem(coordinate_system);
@@ -1772,78 +1770,25 @@ VTKHDataAdapter::RectilinearBlueprintToViskoresDataSet
     }
     else
     {
-        if (zero_copy &&
-            (!n_coords["values/r"].dtype().is_float64() || 
-            !n_coords["values/z"].dtype().is_float64()))
-        {
-            ASCENT_INFO("Zero-copy requested, but either r or z coordinate data is not float64." <<
-                        "r type: " << n_coords["values/r"].dtype().name() << 
-                        ", z type: " << n_coords["values/z"].dtype().name() << 
-                        ". Turning zero-copy off.");
-            zero_copy = false;
-        }
-
         int r_npts = n_coords["values/r"].dtype().number_of_elements();
         int z_npts = n_coords["values/z"].dtype().number_of_elements();
 
-        const float64 *r_coords_ptr;
-        Node temp_r;
-        if (n_coords["values/r"].dtype().is_float64())
-        {
-            r_coords_ptr = n_coords["values/r"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/r"].to_float64_array(temp_r);
-            r_coords_ptr = temp_r.value();
-        }
-        
-        const float64 *z_coords_ptr;
-        Node temp_z;
-        if (n_coords["values/z"].dtype().is_float64())
-        {
-            z_coords_ptr = n_coords["values/z"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/z"].to_float64_array(temp_z);
-            z_coords_ptr = temp_z.value();
-        }
-
-        viskores::cont::ArrayHandle<viskores::Float64> r_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> z_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> theta_coords_handle;
-
-        if(zero_copy)
-        {
-            r_coords_handle = viskores::cont::make_ArrayHandle(r_coords_ptr, r_npts, viskores::CopyFlag::Off);
-            z_coords_handle = viskores::cont::make_ArrayHandle(z_coords_ptr, z_npts, viskores::CopyFlag::Off);
-        }
-        else
-        {
-            r_coords_handle.Allocate(r_npts);
-            z_coords_handle.Allocate(z_npts);
-
-            viskores::Float64 *r = vtkh::GetVISKORESPointer(r_coords_handle);
-            memcpy(r, r_coords_ptr, sizeof(float64) * r_npts);
-            viskores::Float64 *z = vtkh::GetVISKORESPointer(z_coords_handle);
-            memcpy(z, z_coords_ptr, sizeof(float64) * z_npts);
-        }
+        using FloatDefaultHandle = viskores::cont::ArrayHandle<viskores::FloatDefault>;
+        FloatDefaultHandle r_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/r"], "r", zero_copy);
+        FloatDefaultHandle z_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/z"], "z", zero_copy);
+        FloatDefaultHandle theta_coords_handle;
 
         theta_coords_handle.Allocate(1);
-        theta_coords_handle.WritePortal().Set(0, 0.0);
+        theta_coords_handle.WritePortal().Set(0, viskores::FloatDefault(0));
 
-        static_assert(std::is_same<viskores::FloatDefault, double>::value,
-                    "Viskores needs to be configured with 'Viskores_USE_DOUBLE_PRECISION=ON'");
-
-        viskores::cont::ArrayHandleCartesianProduct<
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault> > coords;
-
-        coords = viskores::cont::make_ArrayHandleCartesianProduct(z_coords_handle,
-                                                                  r_coords_handle,
-                                                                  theta_coords_handle);
+        viskores::cont::ArrayHandleCartesianProduct<FloatDefaultHandle,
+                                                    FloatDefaultHandle,
+                                                    FloatDefaultHandle> coords =
+            viskores::cont::make_ArrayHandleCartesianProduct(z_coords_handle,
+                                                             r_coords_handle,
+                                                             theta_coords_handle);
 
         viskores::cont::CoordinateSystem coordinate_system(coords_name.c_str(), coords);
 
