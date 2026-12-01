@@ -43,7 +43,7 @@
 #include <utility>
 
 // 2026/12/1 CYRUS NOTE:
-// _SECURE_SCL triggers use of namespace, which is removed in vstudio 2026
+// _SECURE_SCL triggers use of namespace `stdext`, which is removed in vstudio 2026
 // unconditionally defining  FMT_SECURE_SCL 0 will avoid use of `stdext` namespace
 
 // #ifdef _SECURE_SCL
