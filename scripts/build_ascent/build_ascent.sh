@@ -597,13 +597,31 @@ fi # build_conduit
 ###############################
 # Kokkos (only for hip or sycl)
 ###############################
-kokkos_version=4.7.00
+# Kokkos 4.7 is still supported, e.g.: env kokkos_version=4.7.04
+kokkos_version="${kokkos_version:=5.3.0}"
 kokkos_src_dir=$(ospath ${source_dir}/kokkos-${kokkos_version})
 kokkos_build_dir=$(ospath ${build_dir}/kokkos-${kokkos_version})
 kokkos_install_dir=$(ospath ${install_dir}/kokkos-${kokkos_version}/)
 kokkos_tarball=$(ospath ${source_dir}/kokkos-${kokkos_version}.tar.gz)
+# builds with Kokkos install Viskores per Kokkos version, since Viskores
+# links Kokkos. (To switch the Kokkos version of an existing Ascent build,
+# remove its build and install directories.)
+kokkos_dir_suffix=""
 
 if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
+if [[ ! "${kokkos_version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "**** Error: kokkos_version must be a Kokkos release tag (e.g. 5.3.0 or 4.7.04), got: ${kokkos_version}"
+  exit 1
+fi
+kokkos_dir_suffix="-kokkos-${kokkos_version}"
+# Kokkos 5 requires C++20. Kokkos and the code that includes its headers
+# (Viskores, Ascent) use the same C++ standard.
+if [[ "${kokkos_version%%.*}" -ge 5 ]]; then
+  kokkos_cxx_std=20
+else
+  kokkos_cxx_std=17
+fi
+
 # build only if install doesn't exist
 if [ ! -d ${kokkos_install_dir} ]; then
 if ${build_kokkos}; then
@@ -621,8 +639,10 @@ if [[ "$enable_hip" == "ON" ]]; then
   kokkos_extra_cmake_args="-DKokkos_ENABLE_HIP=ON"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ENABLE_HIP_RELOCATABLE_DEVICE_CODE=OFF"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_COMPILER=${ROCM_PATH}/bin/hipcc"
+  # Kokkos 5 finds HIP via find_package(hip PATHS ${ROCM_PATH})
+  kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DROCM_PATH=${ROCM_PATH}"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_EXTENSIONS=OFF"
-  kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_STANDARD=17"
+  kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_STANDARD=${kokkos_cxx_std}"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ENABLE_ROCTHRUST=OFF"
 
   ##
@@ -654,7 +674,7 @@ if [[ "$enable_sycl" == "ON" ]]; then
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ENABLE_SYCL=ON"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ARCH_INTEL_PVC=ON"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_EXTENSIONS=OFF"
-  kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_STANDARD=17"
+  kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_STANDARD=${kokkos_cxx_std}"
 fi
 
 echo "**** Configuring Kokkos ${kokkos_version}"
@@ -684,8 +704,8 @@ fi # if enable_hip || enable_sycl
 ################
 viskores_version=1.2.0
 viskores_src_dir=$(ospath ${source_dir}/viskores-${viskores_version})
-viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version})
-viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}/)
+viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version}${kokkos_dir_suffix})
+viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}${kokkos_dir_suffix}/)
 viskores_tarball=$(ospath ${source_dir}/viskores-v${viskores_version}.tar.gz)
 
 # build only if install doesn't exist
@@ -720,6 +740,8 @@ if [[ "$enable_hip" == "ON" ]]; then
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_KOKKOS=ON"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_PREFIX_PATH=${kokkos_install_dir}"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_HIP_ARCHITECTURES=${ROCM_ARCH}"
+  # Kokkos raises the C++ standard of CXX sources, but not of HIP sources
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_HIP_STANDARD=${kokkos_cxx_std}"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_KOKKOS_THRUST=OFF"
 fi
 
@@ -1139,6 +1161,11 @@ if [[ "$enable_hip" == "ON" ]]; then
     echo 'set(CMAKE_HIP_ARCHITECTURES ' ${ROCM_ARCH} ' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(ROCM_PATH ' ${ROCM_PATH} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(KOKKOS_DIR ' ${kokkos_install_dir} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
+fi
+
+if [[ "$enable_hip" == "ON" ]] || [[ "$enable_sycl" == "ON" ]]; then
+    # use the C++ standard that Kokkos is built with
+    echo 'set(BLT_CXX_STD c++'${kokkos_cxx_std}' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
 fi
 
 # build only if install doesn't exist

@@ -13,6 +13,8 @@ export enable_mpi="${enable_mpi:=ON}"
 export enable_python="${enable_python:=ON}"
 export build_caliper="${build_caliper:=true}"
 export build_pyvenv="${bbuild_pyvenv:=true}"
+# Kokkos 5 requires ROCm 6.2 or newer
+export kokkos_version="${kokkos_version:=4.7.04}"
 
 ./build_ascent_hip.sh
 

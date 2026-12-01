@@ -4,6 +4,19 @@ Notable changes to Ascent are documented in this file. This changelog started on
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project aspires to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+- Added support for Kokkos 5. Kokkos 5 requires C++20, configure Ascent with `BLT_CXX_STD=c++20` to use it. Kokkos 4.7 is still supported.
+- CMake now stops with an error if Ascent compiles CUDA or HIP sources (or, for Kokkos 5, any sources) with an older C++ standard than Kokkos was built with.
+
+### Changed
+- `build_ascent.sh` now builds Kokkos 5.3.0 with C++20 by default. Set `kokkos_version=4.7.04` to build Kokkos 4.7 with C++17, as the scripts for systems with ROCm older than 6.2 do. HIP and SYCL builds install Viskores per Kokkos version (e.g., `viskores-1.2.0-kokkos-5.3.0`). To switch the Kokkos version of an existing build, remove its Ascent build and install directories.
+
+### Fixed
+- Fixed a division by zero in `Ascent::open` when Ascent uses a Kokkos without a CUDA or HIP backend (e.g., only Serial or OpenMP).
+- Fixed compiling HIP sources that include Umpire with C++20: the consteval format string checks of the fmt bundled with Umpire are disabled (`FMT_CONSTEVAL=`) for HIP sources that link Umpire, in Ascent and in projects that use Ascent's CMake config.
+
 ## [0.9.6] - Released 2026-10-07
 ### Preferred dependency versions for ascent@0.9.6
 - cmake@3.26 or newer

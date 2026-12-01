@@ -28,6 +28,22 @@ find_package(umpire REQUIRED
 message(STATUS "Found Umpire in: ${UMPIRE_DIR}")
 set(UMPIRE_FOUND TRUE)
 
+# Umpire bundles fmt 10 (header-only), which checks format strings with
+# consteval in C++20. In HIP sources, clang rejects these checks when
+# compiling for the device ("call to consteval function ... is not a
+# constant expression"), e.g., with Kokkos 5, which requires C++20.
+# Disable them for HIP sources (no change below C++20).
+if(ENABLE_HIP AND TARGET umpire)
+    set(_umpire_fmt_def "$<$<COMPILE_LANGUAGE:HIP>:FMT_CONSTEVAL=>")
+    get_target_property(_umpire_defs umpire INTERFACE_COMPILE_DEFINITIONS)
+    if(NOT _umpire_fmt_def IN_LIST _umpire_defs)
+        set_property(TARGET umpire APPEND PROPERTY
+                     INTERFACE_COMPILE_DEFINITIONS "${_umpire_fmt_def}")
+    endif()
+    unset(_umpire_fmt_def)
+    unset(_umpire_defs)
+endif()
+
 if(ASCENT_ENABLE_TESTS AND WIN32 AND BUILD_SHARED_LIBS)
     # if we are running tests with dlls, we need path to dlls
     # hey, now we have to look at bin for the dlls :-(
