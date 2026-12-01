@@ -94,13 +94,18 @@ jobs:
         export CWD=`pwd`
         export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Configuring Ascent"
-        cmake -S src -B build -C ascent-config.cmake -DCMAKE_INSTALL_PREFIX=install
+        cmake -S src -B build -C ascent-config.cmake -DENABLE_TESTS=ON -DCMAKE_INSTALL_PREFIX=install
     - name: Build Ascent
       run: |
         export CWD=`pwd`
         export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Building Ascent"
         cmake --build build -j2
+    - name: Run Unit Tests
+      run: |
+        export CWD=`pwd`
+        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
+        env CTEST_OUTPUT_ON_FAILURE=1 ctest --test-dir build
     - name: Install Ascent
       run: |
         export CWD=`pwd`
