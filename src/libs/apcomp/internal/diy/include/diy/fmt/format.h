@@ -45,11 +45,15 @@
 // The fmt library version in the form major * 10000 + minor * 100 + patch.
 #define FMT_VERSION 40000
 
-#ifdef _SECURE_SCL
-# define FMT_SECURE_SCL _SECURE_SCL
-#else
+// 2026/12/1 CYRUS NOTE:
+// _SECURE_SCL triggers use of namespace, which is removed in vstudio 2026
+// unconditionally defining  FMT_SECURE_SCL 0 will avoid use of `stdext` namespace
+
+// #ifdef _SECURE_SCL
+// # define FMT_SECURE_SCL _SECURE_SCL
+// #else
 # define FMT_SECURE_SCL 0
-#endif
+// #endif
 
 #if FMT_SECURE_SCL
 # include <iterator>
