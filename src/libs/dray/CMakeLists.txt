@@ -307,7 +307,7 @@ set(dray_sources dray.cpp
 ################################################
 set(dray_thirdparty_libs
     RAJA
-    umpire
+    ${ASCENT_UMPIRE_TARGET}
     camp
     conduit::conduit
     ascent_lodepng)
