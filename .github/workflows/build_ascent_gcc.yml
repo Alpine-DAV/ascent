@@ -119,7 +119,17 @@ jobs:
         echo "**** Installing Ascent"
         cmake --install build
 
-    - name: Check Install
+    - name: Check Install (using-with-cmake)
+      run: |
+        echo "**** Checking Ascent using-with-cmake example"
+        cd install/examples/ascent/using-with-cmake
+        cmake -S . -B build
+        cmake --build build --verbose -j2
+        export VISKORES_INSTALL_DIR=`ls -d /home/runner/work/ascent/ascent/install/viskores-*`
+        export LD_LIBRARY_PATH=${VISKORES_INSTALL_DIR}/lib/:${LD_LIBRARY_PATH}
+        ./build/ascent_render_example
+
+    - name: Check Install (using-with-cmake-mpi)
       run: |
         echo "**** Checking Ascent using-with-cmake-mpi example"
         export CC=/usr/bin/mpicc
