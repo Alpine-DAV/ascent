@@ -51,33 +51,40 @@ jobs:
                                    libgdbm-dev \
                                    libreadline-dev \
                                    libsqlite3-dev \
-                                   libbz2-dev \
-                                   openmpi-bin \
-                                   openmpi-common \
-                                   libopenmpi-dev \
-                                   cmake
-    - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      with:
-        submodules: 'recursive'
+                                   libbz2-dev
+    - name: Install Mpich
+      run: |
+        export TARGETARCH=amd64
+        export BUILD_NUM=28285882
+        curl -LO https://launchpad.net/ubuntu/+source/mpich/4.2.0-5.1/+build/${BUILD_NUM}/+files/libmpich12_4.2.0-5.1_${TARGETARCH}.deb
+        curl -LO https://launchpad.net/ubuntu/+source/mpich/4.2.0-5.1/+build/${BUILD_NUM}/+files/libmpich-dev_4.2.0-5.1_${TARGETARCH}.deb
+        curl -LO https://launchpad.net/ubuntu/+source/mpich/4.2.0-5.1/+build/${BUILD_NUM}/+files/mpich_4.2.0-5.1_${TARGETARCH}.deb
+        sudo apt install  -y ./libmpich12_4.2.0-5.1_${TARGETARCH}.deb
+        sudo apt install  -y ./mpich_4.2.0-5.1_${TARGETARCH}.deb
+        sudo apt install  -y ./libmpich-dev_4.2.0-5.1_${TARGETARCH}.deb
+
     - name: Install CMake
       run: |
         curl -L https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz -o cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz
         tar -xzf cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz
         cmake-${CMAKE_VERSION}-linux-x86_64/bin/cmake --version
+        echo "$(cd cmake-${CMAKE_VERSION}-linux-x86_64/bin/ && pwd)" >> $GITHUB_PATH
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        submodules: 'recursive'
+
     - name: Env Info
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Env Info"
         echo $PATH
         cmake --version
         gcc --version
         which mpicc
+
     - name: Build TPLs
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         env enable_mpi=ON \
             enable_double_precision=${{ matrix.double_precision }} \
             enable_fortran=ON \
@@ -91,31 +98,29 @@ jobs:
             ./scripts/build_ascent/build_ascent.sh
     - name: Configure Ascent
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Configuring Ascent"
-        cmake -S src -B build -C ascent-config.cmake -DENABLE_TESTS=ON -DCMAKE_INSTALL_PREFIX=install
+        cmake -S src \
+              -B build \
+              -C ascent-config.cmake \
+              -DENABLE_TESTS=ON \
+              -DCMAKE_INSTALL_PREFIX=install
+
     - name: Build Ascent
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Building Ascent"
         cmake --build build -j2
+
     - name: Run Unit Tests
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
-        env CTEST_OUTPUT_ON_FAILURE=1 ctest --test-dir build
+        ctest --test-dir build --output-on-failure
+
     - name: Install Ascent
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Installing Ascent"
         cmake --install build
+
     - name: Check Install
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Checking Ascent using-with-cmake-mpi example"
         export CC=/usr/bin/mpicc
         export CXX=/usr/bin/mpicxx
