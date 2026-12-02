@@ -705,6 +705,7 @@ if [ ! -d ${viskores_src_dir} ]; then
   patch -p1 < ${script_dir}/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch
   patch -p1 < ${script_dir}/2026_09_15_viskores_extrusion_connectivity.patch
   patch -p1 < ${script_dir}/2026_09_28_viskores_mir_fixes.patch
+  patch -p1 < ${script_dir}/2026_12_1_viskores_diy_fmt_vs26_fix.patch
   cd ${root_dir}
 fi
 
