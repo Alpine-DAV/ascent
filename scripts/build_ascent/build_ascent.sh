@@ -722,27 +722,27 @@ fi
 viskores_extra_cmake_args=""
 if [[ "$enable_cuda" == "ON" ]]; then
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_CUDA=ON"
-  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_CUDA_HOST_COMPILER=\"${CXX}\""
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_CUDA_HOST_COMPILER=${CXX}"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH}"
 fi
 
 if [[ "$enable_hip" == "ON" ]]; then
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_KOKKOS=ON"
-  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_PREFIX_PATH=\"${kokkos_install_dir}\""
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_PREFIX_PATH=${kokkos_install_dir}"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_HIP_ARCHITECTURES=${ROCM_ARCH}"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_KOKKOS_THRUST=OFF"
 fi
 
 if [[ "$enable_sycl" == "ON" ]]; then
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_KOKKOS=ON"
-  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_PREFIX_PATH=\"${kokkos_install_dir}\""
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_PREFIX_PATH=${kokkos_install_dir}"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_CXX_FLAGS=\"-fPIC -fp-model=precise -Wno-unused-command-line-argument -Wno-deprecated-declarations -fsycl-device-code-split=per_kernel -fsycl-max-parallel-link-jobs=128 -flink-huge-device-code\""
 fi
 
 
 if [[ "$enable_mpicc" == "ON" ]]; then
-  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DMPI_C_COMPILER=\"${mpicc_exe}\""
-  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DMPI_CXX_COMPILER=\"${mpicxx_exe}\""
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DMPI_C_COMPILER=${mpicc_exe}"
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DMPI_CXX_COMPILER=${mpicxx_exe}"
 fi
 
 echo "**** Configuring Viskores v${viskores_version}"
@@ -867,9 +867,9 @@ fi
 
 if [[ "$enable_hip" == "ON" ]]; then
   raja_extra_cmake_args="-DENABLE_HIP=ON"
-  raja_extra_cmake_args="${raja_extra_cmake_args} -DCMAKE_HIP_COMPILER=\"${CXX}\""
+  raja_extra_cmake_args="${raja_extra_cmake_args} -DCMAKE_HIP_COMPILER=${CXX}"
   raja_extra_cmake_args="${raja_extra_cmake_args} -DCMAKE_HIP_ARCHITECTURES=${ROCM_ARCH}"
-  raja_extra_cmake_args="${raja_extra_cmake_args} -DROCM_PATH=\"${ROCM_PATH}\""
+  raja_extra_cmake_args="${raja_extra_cmake_args} -DROCM_PATH=${ROCM_PATH}"
 fi
 
 if [[ "$enable_sycl" == "ON" ]]; then
