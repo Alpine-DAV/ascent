@@ -210,7 +210,7 @@ std::string ViskoresIndexTypeString()
 }
 
 //---------------------------------------------------------------------------//
-std:::string ViskoresDefaultFloatTypeString()
+std::string ViskoresDefaultFloatTypeString()
 {
 #ifdef VISKORES_USE_DOUBLE_PRECISION
   // using FloatDefault = viskores::Float64;
