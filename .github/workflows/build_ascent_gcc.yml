@@ -15,15 +15,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - double_precision: 'ON'
-            name_suffix: ''
-          - double_precision: 'OFF'
-            name_suffix: ' (Viskores single precision)'
+          - name: viskores-float64
+            double_precision: 'ON'
+          - name: viskores-float32
+            double_precision: 'OFF'
     env:
       CC: gcc
       CXX: g++
       FC: gfortran
       CMAKE_VERSION: 3.31.8
+      VISKORES_USE_FLOAT64: ${{ matrix.double_precision }}
     steps:
     - name: Install System Deps
       run: |
@@ -87,8 +88,9 @@ jobs:
     - name: Build TPLs
       run: |
         env enable_mpi=ON \
-            enable_double_precision=${{ matrix.double_precision }} \
+            enable_double_precision=${VISKORES_USE_FLOAT64} \
             enable_fortran=ON \
+            enable_openmp=ON \
             enable_tests=OFF \
             enable_verbose=OFF \
             build_caliper=true \
