@@ -4930,33 +4930,27 @@ TEST(ascent_render_3d, test_render_3d_text_annotations)
 
     conduit::Node &text_annotation_2 = text_annotations.append();
     text_annotation_2["text"] = "Text Annotation: 2D Position";
-    double screen_pos_1[2] = {-0.90, -0.80};
-    text_annotation_2["position"].set_float64_ptr(screen_pos_1, 2);
+    text_annotation_2["position"] = {-0.90, -0.80};
 
     conduit::Node &text_annotation_3 = text_annotations.append();
     text_annotation_3["text"] = "Text Annotation: 3D Position";
-    double world_pos[3] = {0.0, 0.0, 12.0};
-    text_annotation_3["position"].set_float64_ptr(world_pos, 3);
+    text_annotation_3["position"] = {0.0, 0.0, 12.0};
     text_annotation_3["scale"] = 0.06;
 
     conduit::Node &text_annotation_4 = text_annotations.append();
     text_annotation_4["text"] = "Text Annotation: Scaled Smaller";
-    double screen_pos_2[2] = {-0.90, -0.65};
-    text_annotation_4["position"].set_float64_ptr(screen_pos_2, 2);
+    text_annotation_4["position"] = {-0.90, -0.65};
     text_annotation_4["scale"] = 0.025;
 
     conduit::Node &text_annotation_5 = text_annotations.append();
     text_annotation_5["text"] = "Text Annotation: Scaled Larger";
-    double screen_pos_3[2] = {-0.90, -0.50};
-    text_annotation_5["position"].set_float64_ptr(screen_pos_3, 2);
+    text_annotation_5["position"] = {-0.90, -0.50};
     text_annotation_5["scale"] = 0.07;
-    double color[3] = {1.0, 0.85, 0.15};
-    text_annotation_5["color"].set_float64_ptr(color, 3);
+    text_annotation_5["color"] = {1.0, 0.85, 0.15};
 
     conduit::Node &text_annotation_6 = text_annotations.append();
     text_annotation_6["text"] = "Text Annotation: Alignment";
-    double screen_pos_4[2] = {0.0, 0.82};
-    text_annotation_6["position"].set_float64_ptr(screen_pos_4, 2);
+    text_annotation_6["position"] = {0.0, 0.82};
     text_annotation_6["horizontal_alignment"] = "center";
     text_annotation_6["vertical_alignment"] = "top";
 
@@ -5051,8 +5045,7 @@ TEST(ascent_render_3d, test_render_3d_text_annotations_schema)
 
     expect_invalid_text_annotation([](conduit::Node &annotation)
     {
-        double position[2] = {1.25, 0.0};
-        annotation["position"].set_float64_ptr(position, 2);
+        annotation["position"] = {1.25, 0.0};
     });
 
     expect_invalid_text_annotation([](conduit::Node &annotation)
@@ -5062,8 +5055,7 @@ TEST(ascent_render_3d, test_render_3d_text_annotations_schema)
 
     expect_invalid_text_annotation([](conduit::Node &annotation)
     {
-        double color[2] = {1.0, 0.0};
-        annotation["color"].set_float64_ptr(color, 2);
+        annotation["color"] = {1.0, 0.0};
     });
 }
 //-----------------------------------------------------------------------------
