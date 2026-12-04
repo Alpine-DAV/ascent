@@ -28,6 +28,17 @@ find_package(umpire REQUIRED
 message(STATUS "Found Umpire in: ${UMPIRE_DIR}")
 set(UMPIRE_FOUND TRUE)
 
+if(TARGET umpire::umpire)  # Umpire v2026.07.0+
+    set(ASCENT_UMPIRE_TARGET umpire::umpire)
+elseif(TARGET umpire)
+    set(ASCENT_UMPIRE_TARGET umpire)
+else()
+    message(FATAL_ERROR
+            "Umpire found in ${UMPIRE_DIR}, but it provides neither the "
+            "'umpire::umpire' nor the 'umpire' CMake target.")
+endif()
+message(STATUS "Using Umpire CMake target: ${ASCENT_UMPIRE_TARGET}")
+
 if(ASCENT_ENABLE_TESTS AND WIN32 AND BUILD_SHARED_LIBS)
     # if we are running tests with dlls, we need path to dlls
     # hey, now we have to look at bin for the dlls :-(

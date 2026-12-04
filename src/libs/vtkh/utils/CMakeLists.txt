@@ -7,6 +7,7 @@ set(vtkh_utils_headers
     ThreadSafeContainer.hpp
     viskores_array_utils.hpp
     viskores_dataset_info.hpp
+    viskores_matrix_utils.hpp
     )
 
 set(vtkh_utils_sources

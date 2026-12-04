@@ -34,8 +34,10 @@ enable_find_mpi="${enable_find_mpi:=ON}"
 enable_tests="${enable_tests:=OFF}"
 enable_verbose="${enable_verbose:=ON}"
 enable_64bit_ids="${enable_64bit_ids:=OFF}"
+# Viskores floating-point type (viskores::FloatDefault): double if ON, float if OFF
+enable_double_precision="${enable_double_precision:=ON}"
 build_jobs="${build_jobs:=6}"
-build_config="${build_config:=Debug}"
+build_config="${build_config:=Release}"
 build_shared_libs="${build_shared_libs:=ON}"
 
 # tpl controls
@@ -540,6 +542,7 @@ if [ ! -d ${conduit_src_dir} ]; then
   cd ${conduit_src_dir}
   echo "**** Applying Patches to ${conduit_tarball}"
   patch -p1 < ${script_dir}/2026_10_20_conduit_braid_exact_endpoints.patch
+  patch -p1 < ${script_dir}/2026_11_13_conduit_pip_v_fix.patch
   cd ${root_dir}
 fi
 
@@ -702,6 +705,7 @@ if [ ! -d ${viskores_src_dir} ]; then
   patch -p1 < ${script_dir}/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch
   patch -p1 < ${script_dir}/2026_09_15_viskores_extrusion_connectivity.patch
   patch -p1 < ${script_dir}/2026_09_28_viskores_mir_fixes.patch
+  patch -p1 < ${script_dir}/2026_12_1_viskores_diy_fmt_vs26_fix.patch
   cd ${root_dir}
 fi
 
@@ -738,7 +742,7 @@ cmake -S ${viskores_src_dir} -B ${viskores_build_dir} ${cmake_compiler_settings}
   -DCMAKE_BUILD_TYPE=${build_config} \
   -DBUILD_SHARED_LIBS=${build_shared_libs} \
   -DViskores_USE_64BIT_IDS=${enable_64bit_ids} \
-  -DViskores_USE_DOUBLE_PRECISION=ON \
+  -DViskores_USE_DOUBLE_PRECISION=${enable_double_precision} \
   -DViskores_USE_DEFAULT_TYPES_FOR_ASCENT=OFF \
   -DViskores_ENABLE_MPI=${enable_mpi} \
   -DViskores_ENABLE_OPENMP=${enable_openmp}\
