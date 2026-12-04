@@ -175,6 +175,8 @@ private:
                                      const std::string &topo_name,
                                      bool zero_copy);
 
+    static bool ViskoresMatSetToBlueprint(conduit::Node &output, const viskores::cont::DataSet &data_set, const std::string &topo_name);
+
     static void ViskoresBlueprintShapeMap(conduit::Node &output);
 
     static bool CheckShapeMapVsViskoresShapeIds(const conduit::Node &shape_map);
@@ -192,4 +194,3 @@ private:
 //-----------------------------------------------------------------------------
 // -- end header ifdef guard
 //-----------------------------------------------------------------------------
-

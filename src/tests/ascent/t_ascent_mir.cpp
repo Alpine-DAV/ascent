@@ -61,6 +61,59 @@ ensure_directory(const std::string &path)
          conduit::utils::create_directory(path);
 }
 
+void expect_matset_matches_fields(const Node &domain, const Node &source, const std::string &matset_name, const std::string &field_prefix)
+{
+  ASSERT_TRUE(domain.has_path("matsets/" + matset_name));
+  const Node &matset = domain["matsets/" + matset_name];
+  EXPECT_EQ(matset["topology"].as_string(), "topo");
+  EXPECT_TRUE(matset.has_child("material_map"));
+  EXPECT_TRUE(matset.has_child("sizes"));
+  EXPECT_TRUE(matset.has_child("offsets"));
+  EXPECT_TRUE(matset.has_child("material_ids"));
+  EXPECT_TRUE(matset.has_child("volume_fractions"));
+
+  Node sizes_as_index;
+  Node offsets_as_index;
+  Node ids_as_index;
+  Node fractions_as_float64;
+  matset["sizes"].to_index_t_array(sizes_as_index);
+  matset["offsets"].to_index_t_array(offsets_as_index);
+  matset["material_ids"].to_index_t_array(ids_as_index);
+  matset["volume_fractions"].to_float64_array(fractions_as_float64);
+
+  const index_t *sizes = sizes_as_index.as_index_t_ptr();
+  const index_t *offsets = offsets_as_index.as_index_t_ptr();
+  const index_t *material_ids = ids_as_index.as_index_t_ptr();
+  const float64 *volume_fractions = fractions_as_float64.as_float64_ptr();
+  const index_t num_elements = sizes_as_index.dtype().number_of_elements();
+
+  const std::vector<std::string> material_names = {"background", "circle_a", "circle_b", "circle_c"};
+  for(const std::string &material_name : material_names)
+  {
+    ASSERT_TRUE(matset.has_path("material_map/" + material_name));
+    const index_t material_id = matset["material_map/" + material_name].to_index_t();
+
+    Node expected_as_float64;
+    source["fields/" + field_prefix + material_name + "/values"].to_float64_array(expected_as_float64);
+    ASSERT_EQ(expected_as_float64.dtype().number_of_elements(), num_elements);
+    const float64 *expected = expected_as_float64.as_float64_ptr();
+
+    for(index_t element = 0; element < num_elements; ++element)
+    {
+      float64 actual = 0.0;
+      for(index_t contribution = offsets[element]; contribution < offsets[element] + sizes[element]; ++contribution)
+      {
+        if(material_ids[contribution] == material_id)
+        {
+          actual = volume_fractions[contribution];
+          break;
+        }
+      }
+      EXPECT_NEAR(actual, expected[element], 1e-12) << "material=" << material_name << ", element=" << element;
+    }
+  }
+}
+
 bool
 stage_axom_klee_fixture(const std::string &fixture_name,
                         std::string &root_file)
@@ -150,9 +203,9 @@ TEST(ascent_mir, venn_viskores_mir_full)
     add_scenes["action"] = "add_scenes";
     add_scenes["scenes"] = scenes;
     // add the extracts
-//    conduit::Node &add_extracts = actions.append();
-//    add_extracts["action"] = "add_extracts";
-//    add_extracts["extracts"] = extracts;
+    conduit::Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
     //
     // Run Ascent
     //
@@ -244,9 +297,9 @@ TEST(ascent_mir, venn_viskores_mir_sparse_by_element)
     add_scenes["action"] = "add_scenes";
     add_scenes["scenes"] = scenes;
     // add the extracts
-//    conduit::Node &add_extracts = actions.append();
-//    add_extracts["action"] = "add_extracts";
-//    add_extracts["extracts"] = extracts;
+    conduit::Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
     //
     // Run Ascent
     //
@@ -338,9 +391,9 @@ TEST(ascent_mir, venn_viskores_mir_sparse_by_material)
     add_scenes["action"] = "add_scenes";
     add_scenes["scenes"] = scenes;
     // add the extracts
-//    conduit::Node &add_extracts = actions.append();
-//    add_extracts["action"] = "add_extracts";
-//    add_extracts["extracts"] = extracts;
+    conduit::Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
     //
     // Run Ascent
     //
@@ -363,9 +416,9 @@ TEST(ascent_mir, venn_viskores_mir_sparse_by_material)
 }
 
 //-----------------------------------------------------------------------------
-TEST(ascent_mir, vol_frac_field_matset_reconstruction)
+TEST(ascent_mir, vol_frac_field_matset_transform_extract)
 {
-  // Verify MIR can render a matset synthesized from VisIt material fields.
+  // Verify a synthesized matset survives a Viskores transform and extract.
   Node n;
   ascent::about(n);
   // only run this test if ascent was built with viskores support
@@ -396,42 +449,32 @@ TEST(ascent_mir, vol_frac_field_matset_reconstruction)
   data["fields"].remove_child("mat_check");
   data["fields"].remove_child("importance");
 
-  // std::cout << data.to_yaml() <<std::endl;
-
-  ASCENT_INFO("Testing the MIR filter with 'matset reconstruction' data");
+  ASCENT_INFO("Testing a material-field matset through a transform extract");
 
   data["state/cycle"] = 100;
   string output_path = prepare_output_dir();
   string output_file = conduit::utils::join_file_path(output_path,"tout_mir_venn_full_reconstruction");
+  string output_root_file = output_file + ".cycle_000100.root";
 
-  // remove old images before rendering
-  remove_test_image(output_file);
+  if(conduit::utils::is_file(output_root_file))
+  {
+    conduit::utils::remove_file(output_root_file);
+  }
 
   //
   // Create the actions.
   //
 
   conduit::Node pipelines;
-  // pipeline 1
-
-  pipelines["pl1/f1/type"] = "mir";
+  pipelines["pl1/f1/type"] = "transform";
   conduit::Node &params = pipelines["pl1/f1/params"];
-  params["matset"] = "matset";         // name of the material set  
-  params["error_scaling"] = 0.0;
-  params["scaling_decay"] = 0.0;
-  params["iterations"] = 0;
-  params["max_error"] = 0.00001;
-  params["output_name"] = "matset";   // name of the output field; default is `matset` param
-
-  conduit::Node scenes;
-  scenes["s1/plots/p1/type"] = "pseudocolor";
-  scenes["s1/plots/p1/field"] = "matset";
-  scenes["s1/plots/p1/color_table/discrete"] = "true";
-  scenes["s1/plots/p1/pipeline"] = "pl1";
-  scenes["s1/image_prefix"] = output_file;
+  params["translate/x"] = "1";
+  params["translate/y"] = 0;
+  params["translate/z"] = 0;
 
   conduit::Node extracts;
   extracts["e1/type"]  = "relay";
+  extracts["e1/pipeline"] = "pl1";
   extracts["e1/params/path"] = output_file;
   extracts["e1/params/protocol"] = "blueprint/mesh/hdf5";
 
@@ -440,14 +483,10 @@ TEST(ascent_mir, vol_frac_field_matset_reconstruction)
   conduit::Node &add_pipelines = actions.append();
   add_pipelines["action"] = "add_pipelines";
   add_pipelines["pipelines"] = pipelines;
-  // add the scenes
-  conduit::Node &add_scenes= actions.append();
-  add_scenes["action"] = "add_scenes";
-  add_scenes["scenes"] = scenes;
   // add the extracts
-//    conduit::Node &add_extracts = actions.append();
-//    add_extracts["action"] = "add_extracts";
-//    add_extracts["extracts"] = extracts;
+  conduit::Node &add_extracts = actions.append();
+  add_extracts["action"] = "add_extracts";
+  add_extracts["extracts"] = extracts;
   //
   // Run Ascent
   //
@@ -461,11 +500,82 @@ TEST(ascent_mir, vol_frac_field_matset_reconstruction)
   ascent.execute(actions);
   ascent.close();
 
-  // check that we created an image
-  EXPECT_TRUE(check_test_image(output_file));
-  std::string msg = "An example of using the MIR filter "
-                    "and plotting the field 'cellMat'.";
-  ASCENT_ACTIONS_DUMP(actions,output_file,msg);
+  Node extracted, extracted_verify_info;
+  conduit::relay::io::blueprint::load_mesh(output_root_file, extracted);
+  EXPECT_TRUE(conduit::blueprint::mesh::verify(extracted, extracted_verify_info));
+
+  const Node &extracted_dom = extracted.has_child("matsets") ? extracted : extracted.child(0);
+  // Compare every reconstructed fraction with its original material field.
+  expect_matset_matches_fields(extracted_dom, data, "materials", "vol_frac_");
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_mir, explicit_matset_layouts_transform_extract)
+{
+  Node about;
+  ascent::about(about);
+  if(about["runtimes/ascent/viskores/status"].as_string() == "disabled")
+  {
+    ASCENT_INFO("Ascent viskores support disabled, skipping test");
+    return;
+  }
+
+  // Round-trip every explicit material layout supported by the adapter.
+  const std::vector<std::string> layouts = {"full", "sparse_by_element", "sparse_by_material"};
+  for(index_t layout_index = 0; layout_index < static_cast<index_t>(layouts.size()); ++layout_index)
+  {
+    const std::string &layout = layouts[static_cast<size_t>(layout_index)];
+    SCOPED_TRACE("layout=" + layout);
+
+    Node data;
+    Node verify_info;
+    conduit::blueprint::mesh::examples::venn(layout, EXAMPLE_MESH_SIDE_DIM, EXAMPLE_MESH_SIDE_DIM, RADIUS, data);
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    data["state/cycle"] = 100;
+    const std::string output_file = conduit::utils::join_file_path(prepare_output_dir(), "tout_matset_round_trip_" + layout);
+    const std::string output_root_file = output_file + ".cycle_000100.root";
+    if(conduit::utils::is_file(output_root_file))
+    {
+      conduit::utils::remove_file(output_root_file);
+    }
+
+    conduit::Node pipelines;
+    pipelines["pl1/f1/type"] = "transform";
+    pipelines["pl1/f1/params/translate/x"] = 1.0;
+    pipelines["pl1/f1/params/translate/y"] = 0.0;
+    pipelines["pl1/f1/params/translate/z"] = 0.0;
+
+    conduit::Node extracts;
+    extracts["e1/type"] = "relay";
+    extracts["e1/pipeline"] = "pl1";
+    extracts["e1/params/path"] = output_file;
+    extracts["e1/params/protocol"] = "blueprint/mesh/hdf5";
+
+    conduit::Node actions;
+    conduit::Node &add_pipelines = actions.append();
+    add_pipelines["action"] = "add_pipelines";
+    add_pipelines["pipelines"] = pipelines;
+    conduit::Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
+
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["runtime/type"] = "ascent";
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    ascent.close();
+
+    Node extracted;
+    Node extracted_verify_info;
+    conduit::relay::io::blueprint::load_mesh(output_root_file, extracted);
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(extracted, extracted_verify_info)) << extracted_verify_info.to_yaml();
+
+    const Node &extracted_dom = extracted.has_child("matsets") ? extracted : extracted.child(0);
+    expect_matset_matches_fields(extracted_dom, data, "matset", "");
+  }
 }
 
 //-----------------------------------------------------------------------------
