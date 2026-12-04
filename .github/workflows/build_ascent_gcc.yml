@@ -9,78 +9,90 @@ permissions:
 
 jobs:
   build_basic:
-    name: Ubuntu Build Ascent GCC with pyvenv${{ matrix.name_suffix }}
-    runs-on: ubuntu-22.04
+    name: Ubuntu Build Ascent GCC ${{ matrix.name }}
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - double_precision: 'ON'
-            name_suffix: ''
-          - double_precision: 'OFF'
-            name_suffix: ' (Viskores single precision)'
+          - name: viskores-float64
+            env:
+              double_precision: 'ON'
+          - name: viskores-float32
+            env:
+              double_precision: 'OFF'
     env:
       CC: gcc
       CXX: g++
       FC: gfortran
       CMAKE_VERSION: 3.31.8
+      VISKORES_USE_FLOAT64: ${{ matrix.env.double_precision }}
     steps:
     - name: Install System Deps
       run: |
            sudo apt-get update
-           sudo apt-get -y install binutils \
-                                   gcc \
-                                   g++ \
-                                   gfortran \
-                                   python3 \
-                                   python3-dev \
-                                   python3-venv \
-                                   perl \
-                                   git \
-                                   git-lfs \
-                                   curl \
-                                   wget \
-                                   tar \
-                                   unzip \
-                                   build-essential \
-                                   libncurses-dev \
-                                   libssl-dev \
-                                   libblas-dev \
-                                   liblapack-dev \
-                                   zlib1g-dev \
-                                   libgdbm-dev \
-                                   libreadline-dev \
-                                   libsqlite3-dev \
-                                   libbz2-dev \
-                                   openmpi-bin \
-                                   openmpi-common \
-                                   libopenmpi-dev \
-                                   cmake
-    - name: Checkout
-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-      with:
-        submodules: 'recursive'
+           sudo env DEBIAN_FRONTEND="noninteractive" apt-get -y install tzdata
+           sudo apt-get install -y binutils \
+                                gcc \
+                                g++ \
+                                gfortran \
+                                python3 \
+                                python3-dev \
+                                python3-venv \
+                                perl \
+                                git \
+                                git-lfs \
+                                curl \
+                                wget \
+                                tar \
+                                unzip \
+                                build-essential \
+                                libncurses-dev \
+                                libssl-dev \
+                                libblas-dev \
+                                liblapack-dev \
+                                zlib1g-dev \
+                                libgdbm-dev \
+                                libreadline-dev \
+                                libsqlite3-dev \
+                                libbz2-dev
+    - name: Install Mpich
+      run: |
+        export TARGETARCH=amd64
+        export BUILD_NUM=28285882
+        curl -LO https://launchpad.net/ubuntu/+source/mpich/4.2.0-5.1/+build/${BUILD_NUM}/+files/libmpich12_4.2.0-5.1_${TARGETARCH}.deb
+        curl -LO https://launchpad.net/ubuntu/+source/mpich/4.2.0-5.1/+build/${BUILD_NUM}/+files/libmpich-dev_4.2.0-5.1_${TARGETARCH}.deb
+        curl -LO https://launchpad.net/ubuntu/+source/mpich/4.2.0-5.1/+build/${BUILD_NUM}/+files/mpich_4.2.0-5.1_${TARGETARCH}.deb
+        sudo apt install  -y ./libmpich12_4.2.0-5.1_${TARGETARCH}.deb
+        sudo apt install  -y ./mpich_4.2.0-5.1_${TARGETARCH}.deb
+        sudo apt install  -y ./libmpich-dev_4.2.0-5.1_${TARGETARCH}.deb
+
     - name: Install CMake
       run: |
         curl -L https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz -o cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz
         tar -xzf cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz
         cmake-${CMAKE_VERSION}-linux-x86_64/bin/cmake --version
+        echo "$(cd cmake-${CMAKE_VERSION}-linux-x86_64/bin/ && pwd)" >> $GITHUB_PATH
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      with:
+        submodules: 'recursive'
+
     - name: Env Info
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Env Info"
         echo $PATH
         cmake --version
         gcc --version
         which mpicc
+
     - name: Build TPLs
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         env enable_mpi=ON \
-            enable_double_precision=${{ matrix.double_precision }} \
+            enable_double_precision=${VISKORES_USE_FLOAT64} \
             enable_fortran=ON \
+            enable_openmp=ON \
             enable_tests=OFF \
             enable_verbose=OFF \
             build_caliper=true \
@@ -91,26 +103,39 @@ jobs:
             ./scripts/build_ascent/build_ascent.sh
     - name: Configure Ascent
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Configuring Ascent"
-        cmake -S src -B build -C ascent-config.cmake -DCMAKE_INSTALL_PREFIX=install
+        cmake -S src \
+              -B build \
+              -C ascent-config.cmake \
+              -DENABLE_TESTS=ON \
+              -DCMAKE_INSTALL_PREFIX=install
+
     - name: Build Ascent
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Building Ascent"
         cmake --build build -j2
+
+    - name: Run Unit Tests
+      run: |
+        ctest --test-dir build --output-on-failure
+
     - name: Install Ascent
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Installing Ascent"
         cmake --install build
-    - name: Check Install
+
+    - name: Check Install (using-with-cmake)
       run: |
-        export CWD=`pwd`
-        export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
+        echo "**** Checking Ascent using-with-cmake example"
+        cd install/examples/ascent/using-with-cmake
+        cmake -S . -B build
+        cmake --build build --verbose -j2
+        export VISKORES_INSTALL_DIR=`ls -d /home/runner/work/ascent/ascent/install/viskores-*`
+        export LD_LIBRARY_PATH=${VISKORES_INSTALL_DIR}/lib/:${LD_LIBRARY_PATH}
+        ./build/ascent_render_example
+
+    - name: Check Install (using-with-cmake-mpi)
+      run: |
         echo "**** Checking Ascent using-with-cmake-mpi example"
         export CC=/usr/bin/mpicc
         export CXX=/usr/bin/mpicxx
