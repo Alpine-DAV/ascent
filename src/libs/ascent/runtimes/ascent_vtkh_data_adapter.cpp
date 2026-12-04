@@ -4127,7 +4127,10 @@ VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores
   const viskores::cont::Field offsets_field = data_set.GetField("offsets");
   const viskores::cont::Field ids_field = data_set.GetField("material_ids");
   const viskores::cont::Field vfs_field = data_set.GetField("volume_fractions");
-  if(!sizes_field.IsCellField() || !offsets_field.IsCellField() || !ids_field.IsWholeDataSetField() || !vfs_field.IsWholeDataSetField())
+  if(!sizes_field.IsCellField() ||
+     !offsets_field.IsCellField() ||
+     !ids_field.IsWholeDataSetField() ||
+     !vfs_field.IsWholeDataSetField())
   {
     return false;
   }
@@ -4148,7 +4151,10 @@ VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores
   };
 
   conduit::Node sizes, offsets, material_ids, volume_fractions;
-  if(!copy_values(sizes_field, sizes) || !copy_values(offsets_field, offsets) || !copy_values(ids_field, material_ids) || !copy_values(vfs_field, volume_fractions))
+  if(!copy_values(sizes_field, sizes) || 
+     !copy_values(offsets_field, offsets) || 
+     !copy_values(ids_field, material_ids) || 
+     !copy_values(vfs_field, volume_fractions))
   {
     return false;
   }
@@ -4156,7 +4162,13 @@ VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores
   const index_t num_cells = static_cast<index_t>(data_set.GetCellSet().GetNumberOfCells());
   const index_t num_packed = material_ids.dtype().number_of_elements();
   // Reject helpers that no longer match the filtered topology.
-  if(sizes.dtype().number_of_elements() != num_cells || offsets.dtype().number_of_elements() != num_cells || volume_fractions.dtype().number_of_elements() != num_packed || (!material_ids.dtype().is_integer()) || (!sizes.dtype().is_integer()) || (!offsets.dtype().is_integer()) || (!volume_fractions.dtype().is_floating_point()))
+  if(sizes.dtype().number_of_elements() != num_cells || 
+     offsets.dtype().number_of_elements() != num_cells || 
+     volume_fractions.dtype().number_of_elements() != num_packed || 
+     (!material_ids.dtype().is_integer()) || 
+     (!sizes.dtype().is_integer()) || 
+     (!offsets.dtype().is_integer()) || 
+     (!volume_fractions.dtype().is_floating_point()))
   {
     return false;
   }
@@ -4422,7 +4434,11 @@ VTKHDataAdapter::ViskoresToBlueprintDataSet(const viskores::cont::DataSet *dset,
       // already captured in the blueprint coordset
       if (!dset->HasCoordinateSystem(field.GetName()))
       {
-          if(field.GetName() == ASCENT_MATSET_METADATA_FIELD || (has_matset_helpers && (field.GetName() == "sizes" || field.GetName() == "offsets" || field.GetName() == "material_ids" || field.GetName() == "volume_fractions")))
+          if(field.GetName() == ASCENT_MATSET_METADATA_FIELD || 
+                                (has_matset_helpers && (field.GetName() == "sizes" || 
+                                                        field.GetName() == "offsets" || 
+                                                        field.GetName() == "material_ids" || 
+                                                        field.GetName() == "volume_fractions")))
           {
             continue;
           }
