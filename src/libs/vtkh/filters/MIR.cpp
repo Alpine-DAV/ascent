@@ -109,15 +109,24 @@ void MIR::DoExecute()
     viskores::cont::DataSet dom;
     this->m_input->GetDomain(i, dom, domain_id);
 
+    // PreExecute only checks that the matset fields exist in some domain:
+    // skip domains without a matset, like other filters skip domains
+    // without their field
+    if(!dom.HasField(m_lengths_name) ||
+       !dom.HasField(m_offsets_name) ||
+       !dom.HasField(m_ids_name) ||
+       !dom.HasField(m_vfs_name))
+    {
+      continue;
+    }
+
     // Viskores' MIRFilter requires the volume fractions as
     // ArrayHandle<viskores::FloatDefault>, which is float32 if Viskores was
     // built without Viskores_USE_DOUBLE_PRECISION: convert them if needed.
     const viskores::cont::Field vfs_field = dom.GetField(m_vfs_name);
     viskores::cont::ArrayHandle<viskores::FloatDefault> vfs_float_default;
     viskores::cont::ArrayCopyShallowIfPossible(vfs_field.GetData(), vfs_float_default);
-    dom.AddField(viskores::cont::Field(m_vfs_name,
-                                       vfs_field.GetAssociation(),
-                                       vfs_float_default));
+    dom.AddField(viskores::cont::Field(m_vfs_name, vfs_field.GetAssociation(), vfs_float_default));
 
     viskores::filter::contour::MIRFilter mir;
     mir.SetLengthCellSetName(m_lengths_name);
