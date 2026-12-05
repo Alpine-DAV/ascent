@@ -1,0 +1,33 @@
+From e6798c6f21aee6e9ac0f74c5ebf56e455ff3d015 Mon Sep 17 00:00:00 2001
+From: Cyrus Harrison <cyrush@llnl.gov>
+Date: Tue, 1 Dec 2026 10:42:02 -0800
+Subject: [PATCH] built in fmt fix,visual studio 2026 removed stdext
+
+---
+ .../include/viskoresdiy/thirdparty/fmt/format.h           | 8 --------
+ 1 file changed, 8 deletions(-)
+
+diff --git a/viskores/thirdparty/diy/viskoresdiy/include/viskoresdiy/thirdparty/fmt/format.h b/viskores/thirdparty/diy/viskoresdiy/include/viskoresdiy/thirdparty/fmt/format.h
+index 1de9c38..5f421e0 100644
+--- a/viskores/thirdparty/diy/viskoresdiy/include/viskoresdiy/thirdparty/fmt/format.h
++++ b/viskores/thirdparty/diy/viskoresdiy/include/viskoresdiy/thirdparty/fmt/format.h
+@@ -356,16 +356,8 @@ inline typename Container::value_type* get_data(Container& c) {
+   return c.data();
+ }
+ 
+-#if defined(_SECURE_SCL) && _SECURE_SCL
+-// Make a checked iterator to avoid MSVC warnings.
+-template <typename T> using checked_ptr = stdext::checked_array_iterator<T*>;
+-template <typename T> checked_ptr<T> make_checked(T* p, size_t size) {
+-  return {p, size};
+-}
+-#else
+ template <typename T> using checked_ptr = T*;
+ template <typename T> inline T* make_checked(T* p, size_t) { return p; }
+-#endif
+ 
+ template <typename Container, FMT_ENABLE_IF(is_contiguous<Container>::value)>
+ #if FMT_CLANG_VERSION
+-- 
+2.54.0 (Apple Git-157)
+

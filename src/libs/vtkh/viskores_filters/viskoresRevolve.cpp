@@ -1,4 +1,5 @@
 #include "viskoresRevolve.hpp"
+#include <vtkh/utils/viskores_matrix_utils.hpp>
 
 #include <viskores/Math.h>
 #include <viskores/Matrix.h>
@@ -12,7 +13,10 @@ namespace vtkh
 namespace
 {
 
-VISKORES_CONT inline viskores::Matrix<viskores::Float64,4,4>
+// Computed in Float64, returned as viskores::FloatDefault (float32 if
+// Viskores was built without Viskores_USE_DOUBLE_PRECISION), which is what
+// viskores::filter::field_transform::PointTransform takes.
+VISKORES_CONT inline viskores::Matrix<viskores::FloatDefault,4,4>
 make_axis_rotation_matrix(const viskores::Vec3f_64 &origin,
                           const viskores::Vec3f_64 &axis,
                           const viskores::Float64 angle_radians)
@@ -62,7 +66,7 @@ make_axis_rotation_matrix(const viskores::Vec3f_64 &origin,
   m(1,0) = r10; m(1,1) = r11; m(1,2) = r12; m(1,3) = ty;
   m(2,0) = r20; m(2,1) = r21; m(2,2) = r22; m(2,3) = tz;
   m(3,0) = 0.0; m(3,1) = 0.0; m(3,2) = 0.0; m(3,3) = 1.0;
-  return m;
+  return ToFloatDefault(m);
 }
 
 } // namespace

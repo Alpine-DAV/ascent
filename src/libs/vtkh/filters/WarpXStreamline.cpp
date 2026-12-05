@@ -3,6 +3,7 @@
 #include <vtkh/Error.hpp>
 #include <vtkh/filters/WarpXStreamline.hpp>
 #include <vtkh/filters/PointTransform.hpp>
+#include <viskores/cont/ArrayCopy.h>
 #include <viskores/filter/flow/WarpXStreamline.h>
 #include <viskores/cont/EnvironmentTracker.h>
 #include <viskores/filter/geometry_refinement/Tube.h>
@@ -144,13 +145,18 @@ void WarpXStreamline::DoExecute()
             this->m_input->GetDomain(i, dom, domain_id);
             if(dom.HasField(m_momentum_field_name))
             {
+                // viskores::ChargedParticle stores position and momentum as
+                // viskores::Vec3f (float32 if Viskores was built without
+                // Viskores_USE_DOUBLE_PRECISION) and mass, charge and
+                // weighting as viskores::Float64: convert them if needed, as
+                // Viskores' own flow filters do.
                 viskores::cont::ArrayHandle<viskores::Vec3f> pos, mom;
                 viskores::cont::ArrayHandle<viskores::Float64> mass, charge, w;
-                dom.GetCoordinateSystem().GetData().AsArrayHandle(pos);
-                dom.GetField(m_momentum_field_name).GetData().AsArrayHandle(mom);
-                dom.GetField(m_mass_field_name).GetData().AsArrayHandle(mass);
-                dom.GetField(m_charge_field_name).GetData().AsArrayHandle(charge);
-                dom.GetField(m_weighting_field_name).GetData().AsArrayHandle(w);
+                viskores::cont::ArrayCopyShallowIfPossible(dom.GetCoordinateSystem().GetData(), pos);
+                viskores::cont::ArrayCopyShallowIfPossible(dom.GetField(m_momentum_field_name).GetData(), mom);
+                viskores::cont::ArrayCopyShallowIfPossible(dom.GetField(m_mass_field_name).GetData(), mass);
+                viskores::cont::ArrayCopyShallowIfPossible(dom.GetField(m_charge_field_name).GetData(), charge);
+                viskores::cont::ArrayCopyShallowIfPossible(dom.GetField(m_weighting_field_name).GetData(), w);
                 detail::GenerateChargedParticles(pos,mom,mass,charge,w,seeds, id_offset);
                 //Actual: local unique ids
                 //Question: do we global unique ids? 
