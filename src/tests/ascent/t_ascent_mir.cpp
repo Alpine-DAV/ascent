@@ -18,6 +18,8 @@
 #include <fstream>
 #include <iostream>
 #include <math.h>
+#include <string>
+#include <vector>
 
 #include <conduit_blueprint.hpp>
 #include <conduit_relay_io_blueprint.hpp>
@@ -582,6 +584,99 @@ TEST(ascent_mir, test_material_field_selection)
 
   EXPECT_GT(num_inner_values, 0);
   EXPECT_GT(inner_max, inner_min);
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_mir, venn_viskores_mir_domain_without_matset)
+{
+    Node n;
+    ascent::about(n);
+    // only run this test if ascent was built with viskores support
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    //
+    // Create two domains: one with the matset, one without it.
+    //
+    Node data, verify_info;
+    Node &dom_mat = data.append();
+    conduit::blueprint::mesh::examples::venn("full",
+                                              EXAMPLE_MESH_SIDE_DIM,
+                                              EXAMPLE_MESH_SIDE_DIM,
+                                              RADIUS,
+                                              dom_mat);
+    dom_mat["state/domain_id"] = 0;
+
+    Node &dom_no_mat = data.append();
+    dom_no_mat.set(dom_mat);
+    dom_no_mat["state/domain_id"] = 1;
+    dom_no_mat.remove("matsets");
+    // and the fields that refer to the matset
+    std::vector<std::string> matset_fields;
+    NodeConstIterator fields_itr = dom_no_mat["fields"].children();
+    while(fields_itr.has_next())
+    {
+        const Node &n_field = fields_itr.next();
+        if(n_field.has_child("matset"))
+        {
+            matset_fields.push_back(fields_itr.name());
+        }
+    }
+    for(const std::string &field_name : matset_fields)
+    {
+        dom_no_mat["fields"].remove(field_name);
+    }
+    EXPECT_TRUE(conduit::blueprint::mesh::verify(data,verify_info));
+
+    ASCENT_INFO("Testing the MIR filter with a domain without the matset");
+
+    //
+    // Create the actions.
+    //
+    conduit::Node actions;
+    conduit::Node &add_pipelines = actions.append();
+    add_pipelines["action"] = "add_pipelines";
+    conduit::Node &pipelines = add_pipelines["pipelines"];
+    pipelines["pl1/f1/type"] = "mir";
+    conduit::Node &params = pipelines["pl1/f1/params"];
+    params["matset"] = "matset";
+    params["error_scaling"] = 0.0;
+    params["scaling_decay"] = 0.0;
+    params["iterations"] = 0;
+    params["max_error"] = 0.00001;
+    params["output_name"] = "matset";
+
+    // keep the result in memory
+    conduit::Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    conduit::Node &extracts = add_extracts["extracts"];
+    extracts["e1/type"] = "conduit";
+    extracts["e1/pipeline"] = "pl1";
+
+    //
+    // Run Ascent
+    //
+    Ascent ascent;
+
+    Node ascent_opts;
+    ascent_opts["runtime/type"] = "ascent";
+    ascent_opts["exceptions"] = "forward";
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+
+    // the domain without the matset is skipped
+    conduit::Node result;
+    result.set(ascent.info()["extracts"][0]["data"]);
+    ascent.close();
+
+    EXPECT_EQ(conduit::blueprint::mesh::number_of_domains(result), 1);
+    const Node &n_dom = conduit::blueprint::mesh::is_multi_domain(result)
+                        ? result.child(0) : result;
+    EXPECT_TRUE(n_dom.has_path("fields/matset"));
 }
 
 //-----------------------------------------------------------------------------
