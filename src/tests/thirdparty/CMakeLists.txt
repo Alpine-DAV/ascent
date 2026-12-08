@@ -42,7 +42,7 @@ endif()
 
 if(UMPIRE_FOUND)
     message(STATUS "Adding umpire smoke test")
-    set(umpire_smoke_deps umpire ${smoke_device_deps})
+    set(umpire_smoke_deps ${ASCENT_UMPIRE_TARGET} ${smoke_device_deps})
     add_cpp_test(TEST t_umpire_smoke DEPENDS_ON ${umpire_smoke_deps})
 endif()
 
