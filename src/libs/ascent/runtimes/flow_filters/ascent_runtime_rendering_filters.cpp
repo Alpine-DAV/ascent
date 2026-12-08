@@ -21,6 +21,7 @@
 #include <conduit.hpp>
 #include <conduit_relay.hpp>
 #include <conduit_blueprint.hpp>
+#include <conduit_fmt/conduit_fmt.h>
 
 //-----------------------------------------------------------------------------
 // ascent includes
@@ -58,8 +59,6 @@
 #include <ascent_runtime_vtkh_utils.hpp>
 #endif
 
-#include <iomanip>
-#include <sstream>
 #include <stdio.h>
 
 using namespace conduit;
@@ -575,22 +574,19 @@ create_time_annotation(const conduit::Node &metadata,
   annotation.m_use_color = use_color;
   annotation.m_color = color;
 
-  std::ostringstream text;
+  std::string time_txt = "";
   if(metadata.has_path("time"))
   {
-    text << std::setprecision(6) << "time: " << metadata["time"].to_float64();
+    time_txt = conduit_fmt::format("time: {}",metadata["time"].to_float64());
   }
 
+  std::string cycle_txt = "";
   if(metadata.has_path("cycle"))
   {
-    if(!text.str().empty())
-    {
-      text << " ";
-    }
-    text << "cycle: " << metadata["cycle"].to_int64();
+    cycle_txt = conduit_fmt::format("cycle: {}", metadata["cycle"].to_int64());
   }
 
-  annotation.m_text = text.str();
+  annotation.m_text = time_txt + (time_txt.empty() ? "" : " ") + cycle_txt;
   return annotation;
 }
 
