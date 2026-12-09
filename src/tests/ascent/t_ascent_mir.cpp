@@ -72,20 +72,11 @@ void expect_matset_matches_fields(const Node &domain, const Node &source, const 
   EXPECT_TRUE(matset.has_child("material_ids"));
   EXPECT_TRUE(matset.has_child("volume_fractions"));
 
-  Node sizes_as_index;
-  Node offsets_as_index;
-  Node ids_as_index;
-  Node fractions_as_float64;
-  matset["sizes"].to_index_t_array(sizes_as_index);
-  matset["offsets"].to_index_t_array(offsets_as_index);
-  matset["material_ids"].to_index_t_array(ids_as_index);
-  matset["volume_fractions"].to_float64_array(fractions_as_float64);
-
-  const index_t *sizes = sizes_as_index.as_index_t_ptr();
-  const index_t *offsets = offsets_as_index.as_index_t_ptr();
-  const index_t *material_ids = ids_as_index.as_index_t_ptr();
-  const float64 *volume_fractions = fractions_as_float64.as_float64_ptr();
-  const index_t num_elements = sizes_as_index.dtype().number_of_elements();
+  index_t_accessor sizes = matset["sizes"].value();
+  index_t_accessor offsets = matset["offsets"].value();
+  index_t_accessor material_ids = matset["material_ids"].value();
+  float64_accessor volume_fractions = matset["volume_fractions"].value();
+  const index_t num_elements = matset["sizes"].dtype().number_of_elements();
 
   const std::vector<std::string> material_names = {"background", "circle_a", "circle_b", "circle_c"};
   for(const std::string &material_name : material_names)

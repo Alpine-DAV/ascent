@@ -3310,7 +3310,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         }
         else // material-dominant
         {
-            ASCENT_ERROR("Blueprint matset '" << matset_name << "' uses a material-dominant uni-buffer layout, which Viskores material conversion does not support; use full, sparse-by-element, or sparse-by-material layout");
+            ASCENT_ERROR("Blueprint matset '" << matset_name << "' uses an unsupported material-dominant uni-buffer layout");
         }
     }
     else // multi-buffer
@@ -3324,7 +3324,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
     // Store the matset name and material map as JSON for the return conversion.
     Node matset_metadata;
     matset_metadata["name"] = matset_name;
-    blueprint::mesh::matset::create_or_reuse_material_map(renumbered_matset, matset_metadata["material_map"]);
+    blueprint::mesh::matset::create_or_reuse_material_map(sbe_matset, matset_metadata["material_map"]);
     const std::string metadata_json = matset_metadata.to_json();
     std::vector<viskores::UInt8> metadata_bytes(metadata_json.begin(), metadata_json.end());
     dset->AddField(viskores::cont::Field(ASCENT_MATSET_METADATA_FIELD, viskores::cont::Field::Association::WholeDataSet, viskores::cont::make_ArrayHandle(metadata_bytes, viskores::CopyFlag::On)));
@@ -4220,14 +4220,11 @@ VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores
     conduit::Node index_ids;
     material_ids.to_index_t_array(index_ids);
     const index_t *ids_ptr = index_ids.as_index_t_ptr();
-    std::vector<index_t> unique_ids;
-    unique_ids.reserve(static_cast<size_t>(num_packed));
+    std::set<index_t> unique_ids;
     for(index_t i = 0; i < num_packed; ++i)
     {
-      unique_ids.push_back(ids_ptr[i]);
+      unique_ids.insert(ids_ptr[i]);
     }
-    std::sort(unique_ids.begin(), unique_ids.end());
-    unique_ids.erase(std::unique(unique_ids.begin(), unique_ids.end()), unique_ids.end());
     for(const index_t id : unique_ids)
     {
       matset["material_map/material_" + std::to_string(id)] = id;

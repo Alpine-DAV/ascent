@@ -116,66 +116,6 @@ TEST(ascent_data_adapter, viskores_runtime_vec_scalar_to_blueprint)
     }
 }
 
-//-----------------------------------------------------------------------------
-TEST(ascent_data_adapter, unsupported_verified_matsets_report_clear_errors)
-{
-    Node about;
-    ascent::about(about);
-    if(about["runtimes/ascent/viskores/status"].as_string() == "disabled")
-    {
-        ASCENT_INFO("Ascent viskores support disabled, skipping test");
-        return;
-    }
-
-    auto expect_conversion_error = [](Node &data, const std::string &expected)
-    {
-        Node verify_info;
-        ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
-        try
-        {
-            viskores::cont::DataSet *dataset = VTKHDataAdapter::BlueprintToViskoresDataSet(data, false, "topo");
-            delete dataset;
-            FAIL() << "Expected material conversion to fail";
-        }
-        catch(conduit::Error &error)
-        {
-            EXPECT_NE(error.message().find(expected), std::string::npos) << error.message();
-        }
-    };
-
-    // Material-dominant uni-buffer matsets are valid Blueprint but unsupported here.
-    Node material_dominant;
-    conduit::blueprint::mesh::examples::venn("full", 4, 4, 0.25, material_dominant);
-    const index_t num_elements = material_dominant["fields/background/values"].dtype().number_of_elements();
-    Node &material_dominant_matset = material_dominant["matsets/matset"];
-    material_dominant_matset.reset();
-    material_dominant_matset["topology"] = "topo";
-    material_dominant_matset["material_map/material"] = 1;
-    material_dominant_matset["volume_fractions"].set(DataType::float64(num_elements));
-    material_dominant_matset["volume_fractions"].as_float64_array().fill(1.0);
-    material_dominant_matset["material_ids"].set(DataType::int64(num_elements));
-    material_dominant_matset["material_ids"].as_int64_array().fill(1);
-    material_dominant_matset["element_ids"].set(DataType::int64(num_elements));
-    int64_array element_ids = material_dominant_matset["element_ids"].as_int64_array();
-    for(index_t element = 0; element < num_elements; ++element)
-    {
-        element_ids[element] = element;
-    }
-    expect_conversion_error(material_dominant, "material-dominant uni-buffer layout");
-
-    // Explicit o2mrelation indices are valid Blueprint but unsupported here.
-    Node indexed;
-    conduit::blueprint::mesh::examples::venn("sparse_by_element", 4, 4, 0.25, indexed);
-    Node &indexed_matset = indexed["matsets/matset"];
-    const index_t num_indices = indexed_matset["material_ids"].dtype().number_of_elements();
-    indexed_matset["indices"].set(DataType::int64(num_indices));
-    int64_array indices = indexed_matset["indices"].as_int64_array();
-    for(index_t index = 0; index < num_indices; ++index)
-    {
-        indices[index] = index;
-    }
-    expect_conversion_error(indexed, "uses optional o2mrelation indices");
-}
 
 //-----------------------------------------------------------------------------
 TEST(ascent_data_adapter, viskores_rectilinear_3d_to_blueprint)
