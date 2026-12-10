@@ -1296,6 +1296,11 @@ about(conduit::Node &n)
     {
         n["runtimes/ascent/viskores/backends/kokkos"] = "disabled";
     }
+
+    // report the viskores default types
+    n["runtimes/ascent/viskores/index_type"] = vtkh::ViskoresIndexTypeString();
+    n["runtimes/ascent/viskores/default_float_type"] = vtkh::ViskoresDefaultFloatTypeString();
+
 #else
      n["runtimes/ascent/viskores/status"] = "disabled";
 #endif
