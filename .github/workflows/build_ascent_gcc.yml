@@ -9,21 +9,28 @@ permissions:
 
 jobs:
   build_basic:
-    name: Ubuntu Build Ascent GCC with pyvenv${{ matrix.name_suffix }}
+    name: Ubuntu Build Ascent GCC with pyvenv
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          - double_precision: 'ON'
-            name_suffix: ''
-          - double_precision: 'OFF'
-            name_suffix: ' (Viskores single precision)'
+          - name: float64
+            double_precision: 'ON'
+            enable_python_filters: TRUE
+          - name: float32
+            double_precision: 'OFF'
+            enable_python_filters: TRUE
+          - name: float64-no-python-filters
+            double_precision: 'ON'
+            enable_python_filters: FALSE
     env:
       CC: gcc
       CXX: g++
       FC: gfortran
       CMAKE_VERSION: 3.31.8
+      ENABLE_PYTHON_FILTERS: ${{ matrix.env.enable_python_filters }}
+      VISKORES_USE_FLOAT64: ${{ matrix.double_precision }}
     steps:
     - name: Install System Deps
       run: |
@@ -79,7 +86,7 @@ jobs:
         export CWD=`pwd`
         export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         env enable_mpi=ON \
-            enable_double_precision=${{ matrix.double_precision }} \
+            enable_double_precision=${VISKORES_USE_FLOAT64} \
             enable_fortran=ON \
             enable_tests=OFF \
             enable_verbose=OFF \
@@ -94,7 +101,11 @@ jobs:
         export CWD=`pwd`
         export PATH=${CWD}/cmake-${CMAKE_VERSION}-linux-x86_64/bin/:$PATH
         echo "**** Configuring Ascent"
-        cmake -S src -B build -C ascent-config.cmake -DCMAKE_INSTALL_PREFIX=install
+        cmake -S src \
+              -B build \
+              -C ascent-config.cmake \
+              -DENABLE_PYTHON_FILTERS=${ENABLE_PYTHON_FILTERS} \
+              -DCMAKE_INSTALL_PREFIX=install
     - name: Build Ascent
       run: |
         export CWD=`pwd`
