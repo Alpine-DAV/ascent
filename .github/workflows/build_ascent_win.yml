@@ -15,7 +15,7 @@ jobs:
       CMAKE_GENERATOR: Visual Studio 17 2022
     steps:
     - name: Setup MPI
-      uses: mpi4py/setup-mpi@3417e34f1394a16723d7913c236642c24e95fd5a # v1
+      uses: mpi4py/setup-mpi@231cbb22b6143150c89040e33af4e08f12ee5481 # v1
     - name: Setup Python Env
       run: python3 -m pip install --upgrade pip numpy mpi4py wheel
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
