@@ -443,6 +443,53 @@ TEST(ascent_data_adapter, non_interleaved_vector_field_zero_copy_round_trip)
 }
 
 //-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, multiple_named_matsets_round_trip)
+{
+    Node about;
+    ascent::about(about);
+    if(about["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    Node data, verify_info;
+    conduit::blueprint::mesh::examples::venn("sparse_by_element", 20, 20, 0.25, data);
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    data["matsets/second_matset"].set(data["matsets/matset"]);
+    Node &second_map = data["matsets/second_matset/material_map"];
+    const std::vector<std::string> original_names = {"background", "circle_a", "circle_b", "circle_c"};
+    for(const std::string &name : original_names)
+    {
+        second_map.rename_child(name, "second_" + name);
+    }
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    viskores::cont::DataSet *ds =
+        VTKHDataAdapter::BlueprintToViskoresDataSet(data, false, "topo");
+    ASSERT_NE(ds, nullptr);
+    Node round_trip, round_trip_info;
+    VTKHDataAdapter::ViskoresToBlueprintDataSet(ds, round_trip, "topo", false);
+    EXPECT_TRUE(conduit::blueprint::mesh::verify(round_trip, round_trip_info))
+        << round_trip_info.to_yaml();
+    ASSERT_TRUE(round_trip.has_path("matsets/matset/material_map"));
+    ASSERT_TRUE(round_trip.has_path("matsets/second_matset/material_map"));
+
+    for(const std::string &name : original_names)
+    {
+        ASSERT_TRUE(round_trip.has_path("matsets/matset/material_map/" + name));
+        ASSERT_TRUE(round_trip.has_path("matsets/second_matset/material_map/second_" + name));
+        // The adapter already renumbers non-positive IDs for Viskores MIR, but
+        // the two independent name-to-ID maps must remain consistent.
+        EXPECT_EQ(round_trip["matsets/matset/material_map/" + name].to_index_t(),
+                  round_trip["matsets/second_matset/material_map/second_" + name].to_index_t());
+    }
+
+    delete ds;
+}
+
+//-----------------------------------------------------------------------------
 TEST(ascent_data_adapter, strided_structured_to_viskores)
 {
     Node n;

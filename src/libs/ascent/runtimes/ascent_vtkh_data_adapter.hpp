@@ -97,7 +97,16 @@ public:
     static void              VTKHCollectionToBlueprintDataSet(VTKHCollection *collection,
                                                               conduit::Node &node,
                                                               bool zero_copy = false);
+
+    // Return the private Viskores field name used to carry one component of a
+    // Blueprint matset. Runtime filters use this to pass concrete field names
+    // to VTK-h without exposing Ascent's encoding convention there.
+    static std::string       MatsetFieldName(const std::string &matset_name,
+                                             const std::string &component);
 private:
+    static std::string MatsetFieldPrefix(const std::string &matset_name);
+    static bool IsMatsetField(const std::string &field_name);
+
     // helpers for specific conversion cases
     static viskores::cont::DataSet  *UniformBlueprintToViskoresDataSet(const std::string &coords_name,
                                                                const conduit::Node &n_coords,
@@ -175,7 +184,10 @@ private:
                                      const std::string &topo_name,
                                      bool zero_copy);
 
-    static bool ViskoresMatSetToBlueprint(conduit::Node &output, const viskores::cont::DataSet &data_set, const std::string &topo_name);
+    static bool ViskoresMatSetToBlueprint(conduit::Node &output,
+                                          const viskores::cont::DataSet &data_set,
+                                          const std::string &topo_name,
+                                          const std::string &field_prefix);
 
     static void ViskoresBlueprintShapeMap(conduit::Node &output);
 

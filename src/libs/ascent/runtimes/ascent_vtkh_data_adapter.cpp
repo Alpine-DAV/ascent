@@ -65,11 +65,23 @@ using namespace conduit;
 namespace ascent
 {
 
-namespace
+std::string
+VTKHDataAdapter::MatsetFieldPrefix(const std::string &matset_name)
 {
+  return "__ascent_matset_" + matset_name + "_";
+}
 
-const char *ASCENT_MATSET_METADATA_FIELD = "__ascent_matset_metadata";
+std::string
+VTKHDataAdapter::MatsetFieldName(const std::string &matset_name,
+                                 const std::string &component)
+{
+  return MatsetFieldPrefix(matset_name) + component;
+}
 
+bool
+VTKHDataAdapter::IsMatsetField(const std::string &field_name)
+{
+  return field_name.rfind("__ascent_matset_", 0) == 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -3321,13 +3333,22 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         zero_copy = false;
     }
 
-    // Store the matset name and material map as JSON for the return conversion.
+    const std::string field_prefix = MatsetFieldPrefix(matset_name);
+    const auto helper_name = [&](const std::string &component)
+    {
+        return field_prefix + component;
+    };
+
+    // Store strings as JSON bytes in a WholeDataSet field. Viskores preserves
+    // this object through topology-preserving filters without needing a native
+    // string array type.
     Node matset_metadata;
+    matset_metadata["protocol"] = "ascent_matset";
     matset_metadata["name"] = matset_name;
     blueprint::mesh::matset::create_or_reuse_material_map(sbe_matset, matset_metadata["material_map"]);
     const std::string metadata_json = matset_metadata.to_json();
     std::vector<viskores::UInt8> metadata_bytes(metadata_json.begin(), metadata_json.end());
-    dset->AddField(viskores::cont::Field(ASCENT_MATSET_METADATA_FIELD, viskores::cont::Field::Association::WholeDataSet, viskores::cont::make_ArrayHandle(metadata_bytes, viskores::CopyFlag::On)));
+    dset->AddField(viskores::cont::Field(helper_name("metadata"), viskores::cont::Field::Association::WholeDataSet, viskores::cont::make_ArrayHandle(metadata_bytes, viskores::CopyFlag::On)));
 
     // handle sizes, offsets, indices, and volume fractions
     try
@@ -3339,8 +3360,8 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         // sizes and offsets as Id-type fields
         if (sbe_matset.has_child("sizes") && sbe_matset.has_child("offsets"))
         {
-            add_index_field_as_Id(sbe_matset["sizes"], "sizes", "element", zero_copy);
-            add_index_field_as_Id(sbe_matset["offsets"], "offsets", "element", zero_copy);
+            add_index_field_as_Id(sbe_matset["sizes"], helper_name("sizes"), "element", zero_copy);
+            add_index_field_as_Id(sbe_matset["offsets"], helper_name("offsets"), "element", zero_copy);
         }
         else
         {
@@ -3351,7 +3372,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
             sizes.set(conduit::DataType::int64(neles));
             int64_array sizes_arr = sizes.value();
             sizes_arr.fill(1);
-            add_index_field_as_Id(sizes, "sizes", "element", false); // do not zero-copy
+            add_index_field_as_Id(sizes, helper_name("sizes"), "element", false); // do not zero-copy
 
             conduit::Node offsets;
             offsets.set(conduit::DataType::int64(neles));
@@ -3360,7 +3381,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
             {
                 offsets_arr[elem_id] = elem_id;
             }
-            add_index_field_as_Id(offsets, "offsets", "element", false); // do not zero-copy
+            add_index_field_as_Id(offsets, helper_name("offsets"), "element", false); // do not zero-copy
         }
 
         //
@@ -3379,11 +3400,11 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         const conduit::Node &n_material_ids = sbe_matset["material_ids"];
         if (has_non_positive_mat_id)
         {
-            add_index_field_as_Id(n_material_ids, "material_ids", "whole", false);
+            add_index_field_as_Id(n_material_ids, helper_name("material_ids"), "whole", false);
         }
         else
         {
-            add_index_field_as_Id(n_material_ids, "material_ids", "whole", zero_copy);
+            add_index_field_as_Id(n_material_ids, helper_name("material_ids"), "whole", zero_copy);
         }
 
         //
@@ -3397,7 +3418,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         if (vf_dtype.is_float32())
         {
             dset->AddField(detail::GetField<float32>(n_volume_fractions,
-                                                     "volume_fractions",
+                                                     helper_name("volume_fractions"),
                                                      "whole",
                                                      topo_name,
                                                      index_t(1),
@@ -3406,7 +3427,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         else if (vf_dtype.is_float64())
         {
             dset->AddField(detail::GetField<float64>(n_volume_fractions,
-                                                     "volume_fractions",
+                                                     helper_name("volume_fractions"),
                                                      "whole",
                                                      topo_name,
                                                      index_t(1),
@@ -4110,23 +4131,26 @@ VTKHDataAdapter::ViskoresFieldToBlueprint(conduit::Node &output,
 }
 
 bool
-VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores::cont::DataSet &data_set, const std::string &topo_name)
+VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output,
+                                           const viskores::cont::DataSet &data_set,
+                                           const std::string &topo_name,
+                                           const std::string &field_prefix)
 {
   // Rebuild a Blueprint matset from Viskores material helper fields.
   const char *helper_names[] = {"sizes", "offsets", "material_ids", "volume_fractions"};
 
   for(const char *name : helper_names)
   {
-    if(!data_set.HasField(name))
+    if(!data_set.HasField(field_prefix + name))
     {
       return false;
     }
   }
 
-  const viskores::cont::Field sizes_field = data_set.GetField("sizes");
-  const viskores::cont::Field offsets_field = data_set.GetField("offsets");
-  const viskores::cont::Field ids_field = data_set.GetField("material_ids");
-  const viskores::cont::Field vfs_field = data_set.GetField("volume_fractions");
+  const viskores::cont::Field sizes_field = data_set.GetField(field_prefix + "sizes");
+  const viskores::cont::Field offsets_field = data_set.GetField(field_prefix + "offsets");
+  const viskores::cont::Field ids_field = data_set.GetField(field_prefix + "material_ids");
+  const viskores::cont::Field vfs_field = data_set.GetField(field_prefix + "volume_fractions");
   if(!sizes_field.IsCellField() ||
      !offsets_field.IsCellField() ||
      !ids_field.IsWholeDataSetField() ||
@@ -4194,11 +4218,12 @@ VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores
 
   std::string matset_name = "matset";
   conduit::Node metadata;
+  const std::string metadata_field_name = field_prefix + "metadata";
   // Restore the matset name and material map from the JSON metadata field.
-  if(data_set.HasField(ASCENT_MATSET_METADATA_FIELD))
+  if(data_set.HasField(metadata_field_name))
   {
     conduit::Node metadata_values;
-    if(copy_values(data_set.GetField(ASCENT_MATSET_METADATA_FIELD), metadata_values) && metadata_values.dtype().is_uint8())
+    if(copy_values(data_set.GetField(metadata_field_name), metadata_values) && metadata_values.dtype().is_uint8())
     {
       const char *bytes = reinterpret_cast<const char *>(metadata_values.as_uint8_ptr());
       const std::string json(bytes, metadata_values.dtype().number_of_elements());
@@ -4219,6 +4244,14 @@ VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output, const viskores
         metadata.reset();
       }
     }
+  }
+
+  if(!metadata.has_child("protocol") ||
+     metadata["protocol"].as_string() != "ascent_matset" ||
+     !metadata.has_child("name") ||
+     MatsetFieldPrefix(metadata["name"].as_string()) != field_prefix)
+  {
+    return false;
   }
 
   conduit::Node &matset = output["matsets/" + matset_name];
@@ -4407,22 +4440,29 @@ VTKHDataAdapter::ViskoresToBlueprintDataSet(const viskores::cont::DataSet *dset,
 
   if(!is_empty)
   {
-    // Rebuild the matset only when every material helper field is present.
-    const bool has_matset_helpers = dset->HasField("sizes") &&
-                                    dset->HasField("offsets") &&
-                                    dset->HasField("material_ids") &&
-                                    dset->HasField("volume_fractions") &&
-                                    dset->GetField("sizes").IsCellField() &&
-                                    dset->GetField("offsets").IsCellField() &&
-                                    dset->GetField("material_ids").IsWholeDataSetField() &&
-                                    dset->GetField("volume_fractions").IsWholeDataSetField();
-
-    if(has_matset_helpers && !ViskoresMatSetToBlueprint(node, *dset, topo_name))
+    // Each metadata object identifies one independently named matset and its
+    // private helper fields. Reconstruct all valid relations on this topology.
+    const std::string metadata_suffix = "metadata";
+    const viskores::Id num_fields = dset->GetNumberOfFields();
+    for(viskores::Id i = 0; i < num_fields; ++i)
     {
-      ASCENT_INFO("Omitting stale material helper arrays after a topology-changing filter");
+      const viskores::cont::Field field = dset->GetField(i);
+      const std::string field_name = field.GetName();
+      if(IsMatsetField(field_name) &&
+         field.IsWholeDataSetField() &&
+         field_name.size() > metadata_suffix.size() &&
+         field_name.compare(field_name.size() - metadata_suffix.size(),
+                            metadata_suffix.size(),
+                            metadata_suffix) == 0)
+      {
+        const std::string field_prefix = field_name.substr(0, field_name.size() - metadata_suffix.size());
+        if(!ViskoresMatSetToBlueprint(node, *dset, topo_name, field_prefix))
+        {
+          ASCENT_INFO("Omitting stale or invalid material relation '" << field_name << "'");
+        }
+      }
     }
 
-    const viskores::Id num_fields = dset->GetNumberOfFields();
     for(viskores::Id i = 0; i < num_fields; ++i)
     {
       viskores::cont::Field field = dset->GetField(i);
@@ -4431,11 +4471,7 @@ VTKHDataAdapter::ViskoresToBlueprintDataSet(const viskores::cont::DataSet *dset,
       // already captured in the blueprint coordset
       if (!dset->HasCoordinateSystem(field.GetName()))
       {
-          if(field.GetName() == ASCENT_MATSET_METADATA_FIELD || 
-                                (has_matset_helpers && (field.GetName() == "sizes" || 
-                                                        field.GetName() == "offsets" || 
-                                                        field.GetName() == "material_ids" || 
-                                                        field.GetName() == "volume_fractions")))
+          if(IsMatsetField(field.GetName()))
           {
             continue;
           }
