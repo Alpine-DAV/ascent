@@ -3940,7 +3940,9 @@ VTKHDataAdapter::ViskoresTopologyToBlueprint(conduit::Node &output,
 // helper to set conduit field values for from a vector style viskores array
 //---------------------------------------------------------------------------//
 template<typename T, int N>
-void SetFieldValuesFromViskoresUnknownArrayHandleVec(viskores::cont::UnknownArrayHandle &dyn_handle, bool zero_copy, Node &output_values)
+void SetFieldValuesFromViskoresUnknownArrayHandleVec(viskores::cont::UnknownArrayHandle &dyn_handle, 
+                                                     bool zero_copy, 
+                                                     Node &output_values)
 {
     static_assert(N > 1 && N < 4, "Vecs must be size 2 or 3");
 
@@ -3998,7 +4000,9 @@ void SetFieldValuesFromViskoresUnknownArrayHandleVec(viskores::cont::UnknownArra
 // helper to set conduit field values for from a viskores array
 //---------------------------------------------------------------------------//
 template<typename T>
-void SetFieldValuesFromViskoresUnknownArrayHandle(viskores::cont::UnknownArrayHandle &dyn_handle, bool zero_copy, Node &output_values)
+void SetFieldValuesFromViskoresUnknownArrayHandle(viskores::cont::UnknownArrayHandle &dyn_handle, 
+                                                  bool zero_copy, 
+                                                  Node &output_values)
 {
     viskores::cont::ArrayHandleStride<T> stride_handle;
     if(zero_copy)
