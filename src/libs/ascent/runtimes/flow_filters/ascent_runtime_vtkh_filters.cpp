@@ -6419,7 +6419,10 @@ VTKHMIR::execute()
     std::shared_ptr<VTKHCollection> collection = data_object->as_vtkh_collection();
 
     std::string matset_name = params()["matset"].as_string();
-    std::string ids_name = "material_ids"; 
+    std::string sizes_name = VTKHDataAdapter::MatsetFieldName(matset_name, "sizes");
+    std::string offsets_name = VTKHDataAdapter::MatsetFieldName(matset_name, "offsets");
+    std::string ids_name = VTKHDataAdapter::MatsetFieldName(matset_name, "material_ids");
+    std::string vfs_name = VTKHDataAdapter::MatsetFieldName(matset_name, "volume_fractions");
     if(!collection->has_field(ids_name))
     {
       bool throw_error = false;
@@ -6454,7 +6457,7 @@ VTKHMIR::execute()
     mir.SetIterations(iterations);
     mir.SetMaxError(max_error);
     mir.SetOutputName(output_name);
-    mir.SetMatSet(matset_name);
+    mir.SetMatSetFields(sizes_name, offsets_name, ids_name, vfs_name);
     mir.SetInput(&data);
     mir.Update();
     vtkh::DataSet *mir_output = mir.GetOutput();

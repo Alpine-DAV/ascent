@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <viskores/cont/ArrayCopy.h>
+#include <viskores/cont/ArrayHandleRuntimeVec.h>
 
 #include <conduit_blueprint.hpp>
 #include <conduit_relay.hpp>
@@ -88,6 +89,39 @@ TEST(ascent_data_adapter, viskores_uniform_3d_to_blueprint)
     if(!success) info.print();
     EXPECT_TRUE(success);
 }
+
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, viskores_runtime_vec_scalar_to_blueprint)
+{
+    Node n;
+    ascent::about(n);
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    viskores::cont::DataSet ds = Make2DUniformDataSet0();
+    // Reproduce the one-component RuntimeVec returned by MIR.
+    const std::vector<viskores::Float64> expected = {10.0, 20.0, 30.0, 40.0, 50.0, 60.0};
+    auto components = viskores::cont::make_ArrayHandle(expected, viskores::CopyFlag::On);
+    auto runtime_values = viskores::cont::make_ArrayHandleRuntimeVec(1, components);
+    ds.AddField(viskores::cont::Field("runtime_scalar", viskores::cont::Field::Association::Points, runtime_values));
+
+    conduit::Node blueprint;
+    VTKHDataAdapter::ViskoresToBlueprintDataSet(&ds, blueprint, "topo", false);
+
+    conduit::Node info;
+    EXPECT_TRUE(conduit::blueprint::verify("mesh", blueprint, info)) << info.to_yaml();
+    ASSERT_TRUE(blueprint.has_path("fields/runtime_scalar/values"));
+    const conduit::float64_array actual = blueprint["fields/runtime_scalar/values"].as_float64_array();
+    ASSERT_EQ(actual.number_of_elements(), static_cast<conduit::index_t>(expected.size()));
+    for(conduit::index_t i = 0; i < actual.number_of_elements(); ++i)
+    {
+      EXPECT_DOUBLE_EQ(actual[i], expected[static_cast<size_t>(i)]);
+    }
+}
+
 
 //-----------------------------------------------------------------------------
 TEST(ascent_data_adapter, viskores_rectilinear_3d_to_blueprint)
@@ -409,6 +443,53 @@ TEST(ascent_data_adapter, non_interleaved_vector_field_zero_copy_round_trip)
         EXPECT_EQ(out_u[sample_id], in_u[sample_id]);
         EXPECT_EQ(out_v[sample_id], in_v[sample_id]);
         EXPECT_EQ(out_w[sample_id], in_w[sample_id]);
+    }
+
+    delete ds;
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, multiple_named_matsets_round_trip)
+{
+    Node about;
+    ascent::about(about);
+    if(about["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    Node data, verify_info;
+    conduit::blueprint::mesh::examples::venn("sparse_by_element", 20, 20, 0.25, data);
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    data["matsets/second_matset"].set(data["matsets/matset"]);
+    Node &second_map = data["matsets/second_matset/material_map"];
+    const std::vector<std::string> original_names = {"background", "circle_a", "circle_b", "circle_c"};
+    for(const std::string &name : original_names)
+    {
+        second_map.rename_child(name, "second_" + name);
+    }
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    viskores::cont::DataSet *ds =
+        VTKHDataAdapter::BlueprintToViskoresDataSet(data, false, "topo");
+    ASSERT_NE(ds, nullptr);
+    Node round_trip, round_trip_info;
+    VTKHDataAdapter::ViskoresToBlueprintDataSet(ds, round_trip, "topo", false);
+    EXPECT_TRUE(conduit::blueprint::mesh::verify(round_trip, round_trip_info))
+        << round_trip_info.to_yaml();
+    ASSERT_TRUE(round_trip.has_path("matsets/matset/material_map"));
+    ASSERT_TRUE(round_trip.has_path("matsets/second_matset/material_map"));
+
+    for(const std::string &name : original_names)
+    {
+        ASSERT_TRUE(round_trip.has_path("matsets/matset/material_map/" + name));
+        ASSERT_TRUE(round_trip.has_path("matsets/second_matset/material_map/second_" + name));
+        // The adapter already renumbers non-positive IDs for Viskores MIR, but
+        // the two independent name-to-ID maps must remain consistent.
+        EXPECT_EQ(round_trip["matsets/matset/material_map/" + name].to_index_t(),
+                  round_trip["matsets/second_matset/material_map/second_" + name].to_index_t());
     }
 
     delete ds;
