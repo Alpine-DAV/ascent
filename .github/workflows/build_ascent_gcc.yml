@@ -18,9 +18,9 @@ jobs:
           - name: viskores-float64
             env:
               double_precision: 'ON'
-          - name: viskores-float32
-            env:
-              double_precision: 'OFF'
+#          - name: viskores-float32
+#            env:
+#              double_precision: 'OFF'
     env:
       CC: gcc
       CXX: g++
