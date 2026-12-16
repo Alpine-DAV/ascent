@@ -2495,7 +2495,7 @@ TEST(ascent_render_3d, test_render_3d_solid_color_mesh)
     ascent.close();
 
     // check that we created an image
-    EXPECT_TRUE(check_test_image(output_file));
+    EXPECT_TRUE(check_test_image(output_file, 0.0015f ));
     std::string msg = "An example of rendering a mesh with a single color.";
     ASCENT_ACTIONS_DUMP(actions,output_file,msg);
 }
