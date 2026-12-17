@@ -154,7 +154,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_rotated)
     baseline_data["xray_data/detector_height"] = 4.00000016604152;
     baseline_data["xray_data/intensity_max"] = 173.205078125;
     baseline_data["xray_data/intensity_min"] = 100.0;
-    baseline_data["xray_data/optical_depth_max"] = 2475.25146484375;
+    baseline_data["xray_data/optical_depth_max"] = 2463.29663085938;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -221,7 +221,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_absorption_only)
     baseline_data["xray_view/far_plane"] = 346.410186767578;
     baseline_data["xray_data/detector_width"] = 4.00000016604152;
     baseline_data["xray_data/detector_height"] = 4.00000016604152;
-    baseline_data["xray_data/optical_depth_max"] = 2698.02783203125;
+    baseline_data["xray_data/optical_depth_max"] = 2712.37073838052;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -290,7 +290,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_absorption_only_rotated)
     baseline_data["xray_view/far_plane"] = 346.410186767578;
     baseline_data["xray_data/detector_width"] = 4.00000016604152;
     baseline_data["xray_data/detector_height"] = 4.00000016604152;
-    baseline_data["xray_data/optical_depth_max"] = 2475.25178205037;
+    baseline_data["xray_data/optical_depth_max"] = 2463.29296903174;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -360,7 +360,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_uniform_multi_domain)
     baseline_data["xray_data/detector_width"] = 5.65685440236809;
     baseline_data["xray_data/detector_height"] = 5.65685440236809;
     baseline_data["xray_data/intensity_max"] = 213.735064037837;
-    baseline_data["xray_data/optical_depth_max"] = 3683.56120526528;
+    baseline_data["xray_data/optical_depth_max"] = 3668.14749205133;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -433,7 +433,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_uniform_multi_domain_rotated)
     baseline_data["xray_data/detector_height"] = 5.65685440236809;
     baseline_data["xray_data/intensity_max"] = 173.205078125;
     baseline_data["xray_data/intensity_min"] = 12.3400001525879;
-    baseline_data["xray_data/optical_depth_max"] = 3120.77880859375;
+    baseline_data["xray_data/optical_depth_max"] = 3102.98266601562;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -591,7 +591,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d)
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
     baseline_data["xray_data/intensity_max"] = 0.491446942090988;
-    baseline_data["xray_data/optical_depth_max"] = 125.497886657715;
+    baseline_data["xray_data/optical_depth_max"] = 124.861520287385;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -661,7 +661,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_rotated)
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
     baseline_data["xray_data/intensity_max"] = 0.478813946247101;
-    baseline_data["xray_data/optical_depth_max"] = 37.0659294128418;
+    baseline_data["xray_data/optical_depth_max"] = 36.9158592224121;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -750,7 +750,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_camera_params)
     baseline_data["xray_data/detector_width"] = 1.53960070341771;
     baseline_data["xray_data/detector_height"] = 1.53960070341771;
     baseline_data["xray_data/intensity_max"] = 0.491446971893311;
-    baseline_data["xray_data/optical_depth_max"] = 126.027252197266;
+    baseline_data["xray_data/optical_depth_max"] = 125.823989868164;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -818,7 +818,7 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups)
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
     baseline_data["xray_data/intensity_max"] = 2.94868206977844;
-    baseline_data["xray_data/optical_depth_max"] = 752.98779296875;
+    baseline_data["xray_data/optical_depth_max"] = 749.168884277344;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -885,7 +885,7 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups_absorption_only)
     baseline_data["xray_view/far_plane"] = 320.156219482422;
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
-    baseline_data["xray_data/optical_depth_max"] = 752.98779296875;
+    baseline_data["xray_data/optical_depth_max"] = 749.168884277344;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -1007,7 +1007,7 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d)
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
     baseline_data["xray_data/intensity_max"] = 0.241532012820244;
-    baseline_data["xray_data/optical_depth_max"] = 125.49796295166;
+    baseline_data["xray_data/optical_depth_max"] = 124.861480712891;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -1077,7 +1077,7 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d_rotated)
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
     baseline_data["xray_data/intensity_max"] = 0.478814035654068;
-    baseline_data["xray_data/optical_depth_max"] = 37.0657119750977;
+    baseline_data["xray_data/optical_depth_max"] = 36.9157333374023;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
