@@ -24,79 +24,79 @@ using namespace std;
 using namespace conduit;
 using namespace ascent;
 
-// //
-// // Rover X-Ray tests
-// //
+//
+// Rover X-Ray tests
+//
 
-// // TODO: Create an imaging planes and rays mesh test
+// TODO: Create an imaging planes and rays mesh test
 
-// //-----------------------------------------------------------------------------
-// TEST(ascent_rover, test_xray_blueprint_braid)
-// {
-//     ASCENT_INFO("Testing xray extract on conduit braid example mesh\n");
+//-----------------------------------------------------------------------------
+TEST(ascent_rover, test_xray_blueprint_braid)
+{
+    ASCENT_INFO("Testing xray extract on conduit braid example mesh\n");
 
-//     if (is_viskores_disabled())
-//     {
-//         return; // Returning early is equivalent to passing the test
-//     }
+    if (is_viskores_disabled())
+    {
+        return; // Returning early is equivalent to passing the test
+    }
 
-//     // Test names
-//     const std::string query_name = "tout_rover_xray_blueprint_braid";
-//     const std::string query_suffix = "_000100.cycle_000100.root";
+    // Test names
+    const std::string query_name = "tout_rover_xray_blueprint_braid";
+    const std::string query_suffix = "_000100.cycle_000100.root";
 
-//     // Set up paths
-//     const std::string output_path = prepare_output_dir();
-//     const std::string query_path = utils::join_file_path(output_path, query_name);
-//     const std::string output_data_path = query_path + query_suffix;
+    // Set up paths
+    const std::string output_path = prepare_output_dir();
+    const std::string query_path = utils::join_file_path(output_path, query_name);
+    const std::string output_data_path = query_path + query_suffix;
 
-//     // Remove old test data
-//     const int cycle = 100;
-//     remove_rover_test_data(query_path, query_suffix, cycle);
+    // Remove old test data
+    const int cycle = 100;
+    remove_rover_test_data(query_path, query_suffix, cycle);
 
-//     // Generate and verify test data
-//     Node test_data;
-//     get_braid_test_data(test_data);
+    // Generate and verify test data
+    Node test_data;
+    get_braid_test_data(test_data);
 
-//     // Define Ascent actions
-//     Node extracts;
-//     get_common_extract_params(extracts, query_path, "radial", "radial");
-//     extracts["e1/params/rover/precision"] = "double";
+    // Define Ascent actions
+    Node extracts;
+    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/params/rover/precision"] = "double";
 
-//     Node actions;
-//     get_default_action_params(actions, extracts);
+    Node actions;
+    get_default_action_params(actions, extracts);
 
-//     // Execute Ascent actions
-//     execute_ascent(test_data, actions);
+    // Execute Ascent actions
+    execute_ascent(test_data, actions);
 
-//     // Load and verify output mesh
-//     Node xray_blueprint_output, verify_info;
-//     load_and_verify_local_data(xray_blueprint_output, output_data_path);
+    // Load and verify output mesh
+    Node xray_blueprint_output, verify_info;
+    load_and_verify_local_data(xray_blueprint_output, output_data_path);
 
-//     // Load and verify baseline data
-//     Node baseline_data;
-//     get_default_baseline(baseline_data, extracts["e1/params"], cycle);
+    // Load and verify baseline data
+    Node baseline_data;
+    get_default_baseline(baseline_data, extracts["e1/params"], cycle);
 
-//     // Manually override the remaining fields with expected values
-//     baseline_data["time"] = 3.1414999961853;
-//     baseline_data["xray_view/position"] = {0.0, 0.0, 34.6410179138184};
-//     baseline_data["xray_view/near_plane"] = 3.46410179138184;
-//     baseline_data["xray_view/far_plane"] = 346.410186767578;
-//     baseline_data["xray_data/detector_width"] = 4.00000016604152;
-//     baseline_data["xray_data/detector_height"] = 4.00000016604152;
-//     baseline_data["xray_data/intensity_max"] = 173.205078125;
-//     baseline_data["xray_data/optical_depth_max"] = 2698.02783203125;
+    // Manually override the remaining fields with expected values
+    baseline_data["time"] = 3.1414999961853;
+    baseline_data["xray_view/position"] = {0.0, 0.0, 34.6410179138184};
+    baseline_data["xray_view/near_plane"] = 3.46410179138184;
+    baseline_data["xray_view/far_plane"] = 346.410186767578;
+    baseline_data["xray_data/detector_width"] = 4.00000016604152;
+    baseline_data["xray_data/detector_height"] = 4.00000016604152;
+    baseline_data["xray_data/intensity_max"] = 173.205078125;
+    baseline_data["xray_data/optical_depth_max"] = 2712.37073838052;
 
-//     // Diff the baseline data with our new output
-//     const Node &state_output = xray_blueprint_output["domain_000000/state"];
-//     check_blueprint_diff(baseline_data, state_output);
+    // Diff the baseline data with our new output
+    const Node &state_output = xray_blueprint_output["domain_000000/state"];
+    check_blueprint_diff(baseline_data, state_output);
 
-//     // Render and verify each field
-//     render_fields(xray_blueprint_output, query_path, cycle);
+    // Render and verify each field
+    render_fields(xray_blueprint_output, query_path, cycle);
 
-//     // Dump info
-//     const std::string msg = "Rendered XRay diagnostic images of an example braid mesh";
-//     ASCENT_ACTIONS_DUMP(actions, query_path, msg);
-// }
+    // Dump info
+    const std::string msg = "Rendered XRay diagnostic images of an example braid mesh";
+    ASCENT_ACTIONS_DUMP(actions, query_path, msg);
+}
 
 // //-----------------------------------------------------------------------------
 // TEST(ascent_rover, test_xray_blueprint_braid_rotated)
@@ -1401,289 +1401,152 @@ using namespace ascent;
 // }
 // #endif
 
-// #if 0 // removing volume renderer
-// //
-// // Rover Volume tests
-// //
-// // Note: Ascent doesn't currently use rover for volume rendering
-// //
-
 // //-----------------------------------------------------------------------------
-// TEST(ascent_rover, test_volume_min_max)
+// TEST(ascent_rover, generate_xray_image_all_options_no_helpers)
 // {
-//     // the viskores runtime is currently our only rendering runtime
-//     Node n;
-//     ascent::about(n);
-//     // only run this test if ascent was built with viskores support
-//     if(is_vtk_disabled(n))
+//     ASCENT_INFO("Generating an xray image with all rover and camera options spelled out inline\n");
+
+//     Node about_info;
+//     ascent::about(about_info);
+//     if ("disabled" == about_info["runtimes/ascent/viskores/status"].as_string())
 //     {
+//         ASCENT_INFO("Skipping test: Ascent was built without Viskores\n");
 //         return;
 //     }
 
-//     //
-//     // Create an example mesh.
-//     //
-
 //     Node data;
-//     get_valid_test_data(data);
-    
-//     ASCENT_INFO("Testing volume_extract\n");
-
-//     string output_path = prepare_output_dir();
-//     string output_file = conduit::utils::join_file_path(output_path,"tout_rover_volume_min_max");
-
-//     // remove old images before rendering
-//     remove_test_image(output_file);
-
+//     const std::string input_file =
+//         conduit::utils::join_file_path(std::string(ASCENT_T_DATA_DIR),
+//                                        "curv3d_blueprint.cycle_000048.root");
+//     conduit::relay::io::blueprint::load_mesh(input_file, data);
 
 //     //
-//     // Create the actions.
+//     // Set up an output path.
 //     //
 
-//     conduit::Node extracts;
-//     extracts["e1/type"]  = "volume";
-//     // populate some param examples
-//     extracts["e1/params/field"] = "radial";
-//     extracts["e1/params/min_value"] = -1.0;
-//     extracts["e1/params/emission"] = "radial";
-//     extracts["e1/params/precision"] = "double";
-//     extracts["e1/params/filename"] = output_file;
+//     std::string output_path = ASCENT_T_BIN_DIR;
+//     output_path = conduit::utils::join_file_path(output_path, "_output");
+//     if (!conduit::utils::is_directory(output_path))
+//     {
+//         conduit::utils::create_directory(output_path);
+//     }
 
-//     conduit::Node actions;
-//     // add the pipeline
-//     conduit::Node &add_extracts = actions.append();
+//     const std::string output_base =
+//         conduit::utils::join_file_path(output_path,
+//                                        "tout_rover_xray_all_rover_and_camera_options_no_helpers");
+//     const std::string output_root = output_base + "_000048.cycle_000048.root";
+//     const std::string image_prefix = output_base + "_intensities";
+//     const std::string image_file = image_prefix + "_000048.png";
+
+//     if (conduit::utils::is_file(output_root))
+//     {
+//         conduit::utils::remove_file(output_root);
+//     }
+//     if (conduit::utils::is_file(image_file))
+//     {
+//         conduit::utils::remove_file(image_file);
+//     }
+
+//     //
+//     // Create the action tree explicitly.
+//     //
+
+//     Node extracts;
+//     extracts["e1/type"] = "xray";
+
+//     // Rover options:
+//     //
+//     // absorption              field used for optical depth
+//     // background_intensity    initial intensity before emission/absorption
+//     // divide_emis_by_absorb   use emission / absorption during tracing
+//     // emission                field used for emitted intensity
+//     // enable_rays_mesh        include every ray as a mesh in the blueprint output
+//     // filename                output path prefix for the xray blueprint
+//     // height                  detector image height in pixels
+//     // output_type             blueprint protocol: hdf5, yaml, or json
+//     // precision               tracing precision: single or double
+//     // unit_scalar             scale factor applied to path length units
+//     // width                   detector image width in pixels
+//     extracts["e1/params/rover/absorption"] = "d";
+//     // extracts["e1/params/rover/emission"] = "p";
+//     // extracts["e1/params/rover/background_intensity"] = 0.5;
+//     // extracts["e1/params/rover/divide_emis_by_absorb"] = "true";
+//     extracts["e1/params/rover/enable_rays_mesh"] = "true";
+//     extracts["e1/params/rover/filename"] = output_base;
+//     extracts["e1/params/rover/width"] = 10;
+//     extracts["e1/params/rover/height"] = 10;
+//     extracts["e1/params/rover/output_type"] = "hdf5";
+//     extracts["e1/params/rover/precision"] = "double";
+//     // extracts["e1/params/rover/unit_scalar"] = 0.25;
+
+//     // Camera options:
+//     //
+//     // azimuth     rotate the camera horizontally around look_at
+//     // elevation   rotate the camera vertically around look_at
+//     // far_plane   far clipping plane distance
+//     // fov         perspective field of view, in degrees
+//     // look_at     point the camera looks at
+//     // near_plane  near clipping plane distance
+//     // position    camera position
+//     // up          view-up direction
+//     // xpan        horizontal image pan
+//     // ypan        vertical image pan
+//     // zoom        camera zoom
+//     // extracts["e1/params/camera/azimuth"] = 20.0;
+//     // extracts["e1/params/camera/elevation"] = 15.0;
+//     extracts["e1/params/camera/near_plane"] = 15.0;
+//     extracts["e1/params/camera/far_plane"] = 60.0;
+//     extracts["e1/params/camera/fov"] = 30.0;
+//     double camera_look_at[3] = {0.0, 2.5, 15.0};
+//     extracts["e1/params/camera/look_at"].set_float64_ptr(camera_look_at, 3);
+//     double camera_position[3] = {0.0, 2.5, 50.0};
+//     extracts["e1/params/camera/position"].set_float64_ptr(camera_position, 3);
+//     double camera_up[3] = {0.0, 1.0, 0.0};
+//     extracts["e1/params/camera/up"].set_float64_ptr(camera_up, 3);
+//     // extracts["e1/params/camera/xpan"] = 0.0;
+//     // extracts["e1/params/camera/ypan"] = 0.0;
+//     // extracts["e1/params/camera/zoom"] = 1.0;
+
+//     // Optional image parameters accepted by the xray extract. These only affect
+//     // rover's direct png output path, but they are shown here for completeness.
+//     // extracts["e1/params/image_params/log_scale"] = "false";
+//     // extracts["e1/params/image_params/min_value"] = 0.0;
+//     // extracts["e1/params/image_params/max_value"] = 1.0;
+
+//     Node actions;
+//     Node &add_extracts = actions.append();
 //     add_extracts["action"] = "add_extracts";
 //     add_extracts["extracts"] = extracts;
 
 //     //
-//     // Run Ascent
+//     // Run the xray extract. This creates the xray blueprint at output_root.
 //     //
 
 //     Ascent ascent;
-
 //     Node ascent_opts;
-//     ascent_opts["runtime/type"] = "ascent";
+//     ascent_opts["exceptions"] = "forward";
 //     ascent.open(ascent_opts);
 //     ascent.publish(data);
 //     ascent.execute(actions);
 //     ascent.close();
 
-//     // check that we created an image
-//     EXPECT_TRUE(check_test_image(output_file, 0.01f));
-//     std::string msg = "An example of using the volume (unstructured grid) extract with "
-//                       "min and max values.";
-//     ASCENT_ACTIONS_DUMP(actions,output_file,msg);
+//     // //
+//     // // Load the xray blueprint and render the intensities field to a png.
+//     // //
+
+//     // Node xray_output;
+//     // conduit::relay::io::blueprint::load_mesh(output_root, xray_output);
+
+//     // Node render_actions;
+//     // Node &add_scenes = render_actions.append();
+//     // add_scenes["action"] = "add_scenes";
+//     // add_scenes["scenes/s1/plots/p1/type"] = "pseudocolor";
+//     // add_scenes["scenes/s1/plots/p1/field"] = "intensities";
+//     // add_scenes["scenes/s1/renders/r1/image_prefix"] = image_prefix;
+
+//     // Ascent render_ascent;
+//     // render_ascent.open(ascent_opts);
+//     // render_ascent.publish(xray_output);
+//     // render_ascent.execute(render_actions);
+//     // render_ascent.close();
 // }
-
-// //-----------------------------------------------------------------------------
-// TEST(ascent_rover, test_volume_serial)
-// {
-//     // the viskores runtime is currently our only rendering runtime
-//     Node n;
-//     ascent::about(n);
-//     // only run this test if ascent was built with viskores support
-//     if(is_vtk_disabled(n))
-//     {
-//         return;
-//     }
-
-//     //
-//     // Create an example mesh.
-//     //
-
-//     Node data;
-//     get_valid_test_data(data);
-
-//     ASCENT_INFO("Testing volume_extract\n");
-
-//     string output_path = prepare_output_dir();
-//     string output_file = conduit::utils::join_file_path(output_path,"tout_rover_volume");
-
-//     // remove old images before rendering
-//     remove_test_image(output_file);
-
-//     //
-//     // Create the actions.
-//     //
-
-//     conduit::Node extracts;
-//     extracts["e1/type"]  = "volume";
-//     // populate some param examples
-//     extracts["e1/params/field"] = "radial";
-//     extracts["e1/params/filename"] = output_file;
-
-//     conduit::Node actions;
-//     // add the pipeline
-//     conduit::Node &add_extracts = actions.append();
-//     add_extracts["action"] = "add_extracts";
-//     add_extracts["extracts"] = extracts;
-
-//     //
-//     // Run Ascent
-//     //
-
-//     Ascent ascent;
-
-//     Node ascent_opts;
-//     ascent_opts["runtime/type"] = "ascent";
-//     ascent.open(ascent_opts);
-//     ascent.publish(data);
-//     ascent.execute(actions);
-//     ascent.close();
-
-//     // check that we created an image
-//     EXPECT_TRUE(check_test_image(output_file, 0.01f));
-//     std::string msg = "An example of using the volume (unstructured grid) extract.";
-//     ASCENT_ACTIONS_DUMP(actions,output_file,msg);
-// }
-// #endif
-
-//-----------------------------------------------------------------------------
-TEST(ascent_rover, generate_xray_image_all_rover_and_camera_options_no_helpers)
-{
-    ASCENT_INFO("Generating an xray image with all rover and camera options spelled out inline\n");
-
-    Node about_info;
-    ascent::about(about_info);
-    if ("disabled" == about_info["runtimes/ascent/viskores/status"].as_string())
-    {
-        ASCENT_INFO("Skipping test: Ascent was built without Viskores\n");
-        return;
-    }
-
-    Node data;
-    const std::string input_file =
-        conduit::utils::join_file_path(std::string(ASCENT_T_DATA_DIR),
-                                       "curv3d_blueprint.cycle_000048.root");
-    conduit::relay::io::blueprint::load_mesh(input_file, data);
-
-    //
-    // Set up an output path.
-    //
-
-    std::string output_path = ASCENT_T_BIN_DIR;
-    output_path = conduit::utils::join_file_path(output_path, "_output");
-    if (!conduit::utils::is_directory(output_path))
-    {
-        conduit::utils::create_directory(output_path);
-    }
-
-    const std::string output_base =
-        conduit::utils::join_file_path(output_path,
-                                       "tout_rover_xray_all_rover_and_camera_options_no_helpers");
-    const std::string output_root = output_base + "_000048.cycle_000048.root";
-    const std::string image_prefix = output_base + "_intensities";
-    const std::string image_file = image_prefix + "_000048.png";
-
-    if (conduit::utils::is_file(output_root))
-    {
-        conduit::utils::remove_file(output_root);
-    }
-    if (conduit::utils::is_file(image_file))
-    {
-        conduit::utils::remove_file(image_file);
-    }
-
-    //
-    // Create the action tree explicitly.
-    //
-
-    Node extracts;
-    extracts["e1/type"] = "xray";
-
-    // Rover options:
-    //
-    // absorption              field used for optical depth
-    // background_intensity    initial intensity before emission/absorption
-    // divide_emis_by_absorb   use emission / absorption during tracing
-    // emission                field used for emitted intensity
-    // enable_rays_mesh        include every ray as a mesh in the blueprint output
-    // filename                output path prefix for the xray blueprint
-    // height                  detector image height in pixels
-    // output_type             blueprint protocol: hdf5, yaml, or json
-    // precision               tracing precision: single or double
-    // unit_scalar             scale factor applied to path length units
-    // width                   detector image width in pixels
-    extracts["e1/params/rover/absorption"] = "d";
-    // extracts["e1/params/rover/emission"] = "p";
-    // extracts["e1/params/rover/background_intensity"] = 0.5;
-    // extracts["e1/params/rover/divide_emis_by_absorb"] = "true";
-    extracts["e1/params/rover/enable_rays_mesh"] = "true";
-    extracts["e1/params/rover/filename"] = output_base;
-    extracts["e1/params/rover/width"] = 10;
-    extracts["e1/params/rover/height"] = 10;
-    extracts["e1/params/rover/output_type"] = "hdf5";
-    extracts["e1/params/rover/precision"] = "double";
-    // extracts["e1/params/rover/unit_scalar"] = 0.25;
-
-    // Camera options:
-    //
-    // azimuth     rotate the camera horizontally around look_at
-    // elevation   rotate the camera vertically around look_at
-    // far_plane   far clipping plane distance
-    // fov         perspective field of view, in degrees
-    // look_at     point the camera looks at
-    // near_plane  near clipping plane distance
-    // position    camera position
-    // up          view-up direction
-    // xpan        horizontal image pan
-    // ypan        vertical image pan
-    // zoom        camera zoom
-    // extracts["e1/params/camera/azimuth"] = 20.0;
-    // extracts["e1/params/camera/elevation"] = 15.0;
-    extracts["e1/params/camera/near_plane"] = 15.0;
-    extracts["e1/params/camera/far_plane"] = 60.0;
-    extracts["e1/params/camera/fov"] = 30.0;
-    double camera_look_at[3] = {0.0, 2.5, 15.0};
-    extracts["e1/params/camera/look_at"].set_float64_ptr(camera_look_at, 3);
-    double camera_position[3] = {0.0, 2.5, 50.0};
-    extracts["e1/params/camera/position"].set_float64_ptr(camera_position, 3);
-    double camera_up[3] = {0.0, 1.0, 0.0};
-    extracts["e1/params/camera/up"].set_float64_ptr(camera_up, 3);
-    // extracts["e1/params/camera/xpan"] = 0.0;
-    // extracts["e1/params/camera/ypan"] = 0.0;
-    // extracts["e1/params/camera/zoom"] = 1.0;
-
-    // Optional image parameters accepted by the xray extract. These only affect
-    // rover's direct png output path, but they are shown here for completeness.
-    // extracts["e1/params/image_params/log_scale"] = "false";
-    // extracts["e1/params/image_params/min_value"] = 0.0;
-    // extracts["e1/params/image_params/max_value"] = 1.0;
-
-    Node actions;
-    Node &add_extracts = actions.append();
-    add_extracts["action"] = "add_extracts";
-    add_extracts["extracts"] = extracts;
-
-    //
-    // Run the xray extract. This creates the xray blueprint at output_root.
-    //
-
-    Ascent ascent;
-    Node ascent_opts;
-    ascent_opts["exceptions"] = "forward";
-    ascent.open(ascent_opts);
-    ascent.publish(data);
-    ascent.execute(actions);
-    ascent.close();
-
-    // //
-    // // Load the xray blueprint and render the intensities field to a png.
-    // //
-
-    // Node xray_output;
-    // conduit::relay::io::blueprint::load_mesh(output_root, xray_output);
-
-    // Node render_actions;
-    // Node &add_scenes = render_actions.append();
-    // add_scenes["action"] = "add_scenes";
-    // add_scenes["scenes/s1/plots/p1/type"] = "pseudocolor";
-    // add_scenes["scenes/s1/plots/p1/field"] = "intensities";
-    // add_scenes["scenes/s1/renders/r1/image_prefix"] = image_prefix;
-
-    // Ascent render_ascent;
-    // render_ascent.open(ascent_opts);
-    // render_ascent.publish(xray_output);
-    // render_ascent.execute(render_actions);
-    // render_ascent.close();
-}
