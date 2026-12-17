@@ -119,9 +119,13 @@ jobs:
       run: |
         ctest --test-dir build --output-on-failure
 
+    - name: Build test report
+      run: |
+        cmake --build build --target gen_report
+
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        name: ascent_tests
+        name: ascent_test_report_build-${{ github.job }}-${{ matrix.name }}
         path: build/tests/_output
 
     - name: Install Ascent
