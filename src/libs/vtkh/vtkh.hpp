@@ -39,6 +39,9 @@ namespace vtkh
   VTKH_API void        ResetDevices();
   VTKH_API std::string GetCurrentDevice();
 
+  VTKH_API std::string ViskoresIndexTypeString();
+  VTKH_API std::string ViskoresDefaultFloatTypeString();
+
   VTKH_API int         GetMPIRank();
   VTKH_API int         GetMPISize();
 
