@@ -394,7 +394,7 @@ if(RAJA_FOUND)
 endif()
 
 if(UMPIRE_FOUND)
-    list(APPEND ascent_thirdparty_libs umpire)
+    list(APPEND ascent_thirdparty_libs ${ASCENT_UMPIRE_TARGET})
 endif()
 
 if(VISKORES_FOUND)
@@ -543,7 +543,7 @@ if (ENABLE_SERIAL)
         endif()
 
         if(UMPIRE_FOUND)
-            list(APPEND imported_targets_to_link umpire)
+            list(APPEND imported_targets_to_link ${ASCENT_UMPIRE_TARGET})
         endif()
 
         if(CAMP_FOUND)
@@ -745,7 +745,7 @@ if(MPI_FOUND)
         endif()
 
         if(UMPIRE_FOUND)
-            list(APPEND imported_targets_to_link umpire)
+            list(APPEND imported_targets_to_link ${ASCENT_UMPIRE_TARGET})
         endif()
 
         if(CAMP_FOUND)

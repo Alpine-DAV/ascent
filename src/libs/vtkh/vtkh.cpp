@@ -5,7 +5,7 @@
 #include <viskores/cont/Initialize.h>
 #include <viskores/cont/RuntimeDeviceInformation.h>
 #include <viskores/cont/RuntimeDeviceTracker.h>
-
+#include <viskores/Types.h>
 
 #if defined(VISKORES_CUDA) || defined(KOKKOS_ENABLE_CUDA)
 #include <cuda.h>
@@ -13,6 +13,10 @@
 
 #ifdef KOKKOS_ENABLE_HIP
 #include <hip.h>
+#endif
+
+#ifdef KOKKOS_ENABLE_SYCL
+#include <sycl/sycl.hpp>
 #endif
 
 
@@ -198,6 +202,31 @@ IsSerialAvailable()
 
 
 //---------------------------------------------------------------------------//
+std::string ViskoresIndexTypeString()
+{
+#ifdef VISKORES_USE_64BIT_IDS
+  // viskores::Id is 64-bit (viskores::Int64)
+  return "int64";
+#else
+  // viskores::Id is 32-bit (viskores::Int32)
+  return "int32";
+#endif
+}
+
+//---------------------------------------------------------------------------//
+std::string ViskoresDefaultFloatTypeString()
+{
+#ifdef VISKORES_USE_DOUBLE_PRECISION
+  // using FloatDefault = viskores::Float64;
+  return "float64";
+#else
+  // using FloatDefault = viskores::Float32;
+  return "float32";
+#endif
+}
+
+
+//---------------------------------------------------------------------------//
 bool
 IsOpenMPAvailable()
 {
@@ -344,9 +373,7 @@ KokkosDeviceCount()
             throw Error(msg.str());
         }
     }
-    #endif
-
-    #ifdef KOKKOS_ENABLE_CUDA
+    #elif defined(KOKKOS_ENABLE_CUDA)
         // kokkos + cuda case
         {
             cudaError_t res = cudaGetDeviceCount(&device_count);
@@ -359,6 +386,14 @@ KokkosDeviceCount()
                 throw Error(msg.str());
             }
         }
+    #elif defined(KOKKOS_ENABLE_SYCL)
+        // kokkos + sycl case
+        {
+            device_count =
+              static_cast<int>(sycl::device::get_devices(sycl::info::device_type::gpu).size());
+        }
+    #else
+        throw Error("Cannot fetch Kokkos device count: no HIP, CUDA, or SYCL backend found");
     #endif
 #else
     throw Error("Cannot fetch Kokkos device count: Viskores lacks Kokkos support");
