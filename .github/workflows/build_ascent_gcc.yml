@@ -16,17 +16,21 @@ jobs:
       matrix:
         include:
           - name: viskores-float64
-            env:
-              double_precision: 'ON'
+            double_precision: 'ON'
+            enable_python_filters: TRUE
 #          - name: viskores-float32
-#            env:
-#              double_precision: 'OFF'
+#            double_precision: 'OFF'
+#            enable_python_filters: TRUE
+          - name: float64-no-python-filters
+            double_precision: 'ON'
+            enable_python_filters: FALSE
     env:
       CC: gcc
       CXX: g++
       FC: gfortran
       CMAKE_VERSION: 3.31.8
-      VISKORES_USE_FLOAT64: ${{ matrix.env.double_precision }}
+      ENABLE_PYTHON_FILTERS: ${{ matrix.env.enable_python_filters }}
+      VISKORES_USE_FLOAT64: ${{ matrix.double_precision }}
     steps:
     - name: Install System Deps
       run: |
@@ -108,8 +112,8 @@ jobs:
               -B build \
               -C ascent-config.cmake \
               -DENABLE_TESTS=ON \
+              -DENABLE_PYTHON_FILTERS=${ENABLE_PYTHON_FILTERS} \
               -DCMAKE_INSTALL_PREFIX=install
-
     - name: Build Ascent
       run: |
         echo "**** Building Ascent"
