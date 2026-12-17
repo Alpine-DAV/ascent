@@ -120,9 +120,9 @@ jobs:
         ctest --test-dir build --output-on-failure
 
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ascent_tests
-          path: build/tests/_output
+      with:
+        name: ascent_tests
+        path: build/tests/_output
 
     - name: Install Ascent
       run: |
