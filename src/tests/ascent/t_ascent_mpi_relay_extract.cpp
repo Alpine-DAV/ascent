@@ -105,8 +105,6 @@ TEST(ascent_mpi_runtime, test_relay_extract_iso)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -268,8 +266,6 @@ TEST(ascent_mpi_runtime, test_relay_extract_mesh)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -403,8 +399,6 @@ TEST(ascent_mpi_runtime, test_relay_partially_empty)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -522,8 +516,6 @@ TEST(ascent_mpi_runtime, test_relay_empty)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     //
     // Run Ascent
@@ -786,8 +778,6 @@ TEST(ascent_relay, test_relay_mpi_sparse_topos_1)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     Ascent ascent;
     Node ascent_opts;
@@ -934,8 +924,6 @@ TEST(ascent_relay, test_relay_mpi_sparse_topos_2)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
     //
     Ascent ascent;
     //

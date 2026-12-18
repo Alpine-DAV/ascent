@@ -93,8 +93,6 @@ TEST(ascent_mpi_render_2d, test_render_mpi_2d_default_runtime)
     conduit::Node &add_plots = actions.append();
     add_plots["action"] = "add_scenes";
     add_plots["scenes"] = scenes;
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     actions.print();
 
@@ -197,8 +195,6 @@ TEST(ascent_mpi_render_2d, test_render_mpi_2d_uniform_default_runtime)
     conduit::Node &add_plots = actions.append();
     add_plots["action"] = "add_scenes";
     add_plots["scenes"] = scenes;
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     actions.print();
 
