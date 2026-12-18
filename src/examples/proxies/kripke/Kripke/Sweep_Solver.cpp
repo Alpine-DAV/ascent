@@ -111,7 +111,6 @@ void writeAscentData(Ascent &ascent, Grid_Data *grid_data, int timeStep)
   add_plots["action"] = "add_scenes";
   add_plots["scenes"] = scenes;
 
-  actions.append()["action"] = "execute";
   actions.append()["action"] = "reset";
   ascent.publish(data);
   ascent.execute(actions);

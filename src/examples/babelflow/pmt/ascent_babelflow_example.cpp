@@ -262,8 +262,6 @@ int main(int argc, char **argv)
   add_extract["action"] = "add_extracts";
   add_extract["extracts"] = extract;
 
-  action.append()["action"] = "execute";
-
   Node &add_pipelines = action.append();
   add_pipelines["action"] = "add_pipelines";
   add_pipelines["pipelines"] = pipelines;
@@ -340,7 +338,6 @@ int main(int argc, char **argv)
   if( mpi_rank == 0 )
     std::cout << action.to_yaml() << std::endl;
 
-  action.append()["action"] = "execute";
   start = clock();
   a.execute(action);
   finish = clock();

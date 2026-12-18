@@ -129,12 +129,9 @@ int main(int argc, char **argv)
   add_extract["action"] = "add_extracts";
   add_extract["extracts"] = extract;
 
-  action.append()["action"] = "execute";
-
   // Print our full actions tree
   std::cout << action.to_yaml() << std::endl;
 
-  action.append()["action"] = "execute";
   start = clock();
   a.execute(action);
   finish = clock();
