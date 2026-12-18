@@ -27,6 +27,8 @@ jobs:
       FC: gfortran
       CMAKE_VERSION: 3.31.8
       VISKORES_USE_FLOAT64: ${{ matrix.env.double_precision }}
+      # Avoid UCX probing verbs devices that do not support SRQ on GitHub runners.
+      UCX_TLS: tcp
     steps:
     - name: Install System Deps
       run: |
