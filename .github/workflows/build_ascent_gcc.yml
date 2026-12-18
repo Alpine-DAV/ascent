@@ -116,10 +116,12 @@ jobs:
         cmake --build build -j2
 
     - name: Run Unit Tests
+      if: ${{ !cancelled() }}
       run: |
         ctest --test-dir build --output-on-failure
 
     - name: Build test report
+      if: ${{ !cancelled() }}
       run: |
         cmake --build build --target gen_report
 
