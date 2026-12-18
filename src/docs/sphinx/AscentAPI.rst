@@ -261,8 +261,6 @@ Here is a simple example of adding a plot using the C++ API:
       conduit::Node &add_plots = actions.append();
       add_plots["action"] = "add_scenes";
       add_plots["scenes"] = scenes;
-      conduit::Node &execute = actions.append();
-      execute["action"] = "execute";
 
       ascent.Publish(mesh_data);
       ascent.Execute(actions);
