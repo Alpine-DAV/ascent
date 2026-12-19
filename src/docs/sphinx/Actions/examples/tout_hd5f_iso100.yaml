@@ -17,5 +17,3 @@
       pipeline: "pl1"
       params: 
         path: "/Users/harrison37/Work/alpine/ascent/build-debug/tests/_output/tout_hd5f_iso"
-- 
-  action: "execute"
