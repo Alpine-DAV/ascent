@@ -29,8 +29,9 @@ jobs:
       CXX: g++
       FC: gfortran
       CMAKE_VERSION: 3.31.8
+      UCX_TLS: "self,sm,tcp"
       ENABLE_PYTHON_FILTERS: ${{ matrix.env.enable_python_filters }}
-      VISKORES_USE_FLOAT64: ${{ matrix.double_precision }}
+      VISKORES_USE_FLOAT64: ${{ matrix.env.double_precision }}
     steps:
     - name: Install System Deps
       run: |
