@@ -5,10 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project aspires to adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
-### Preferred dependency versions for ascent@0.9.7
+### Preferred dependency versions for ascent@develop
 - cmake@3.26 or newer
 - conduit@0.9.9 or newer
-- viskores@1.2.0 (requires patches [patch1](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch) [patch2](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch) [patch3](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch)) [patch4](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_1_viskores_diy_fmt_vs26_fix.patch))
+- viskores@1.2.0 (requires patches [patch1](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch) [patch2](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch) [patch3](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch) [patch4](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_1_viskores_diy_fmt_vs26_fix.patch) [patch5](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_14_viskores_pixel_center_rays.patch) )
 - raja@v2025.09.0
 - umpire@v2025.09.0
 - camp@v2025.09.2
