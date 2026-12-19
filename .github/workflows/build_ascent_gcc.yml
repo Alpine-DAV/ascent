@@ -26,6 +26,7 @@ jobs:
       CXX: g++
       FC: gfortran
       CMAKE_VERSION: 3.31.8
+      UCX_TLS: "self,sm,tcp"
       VISKORES_USE_FLOAT64: ${{ matrix.env.double_precision }}
     steps:
     - name: Install System Deps
