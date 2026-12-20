@@ -71,8 +71,6 @@ TEST(ascent_htg, test_htg)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //

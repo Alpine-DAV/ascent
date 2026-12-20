@@ -79,8 +79,6 @@ TEST(ascent_relay, test_relay_hdf5)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -148,8 +146,6 @@ TEST(ascent_relay, test_relay_hdf5_2)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -211,8 +207,6 @@ TEST(ascent_relay, test_relay_extract_out_to_default_dir)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -376,8 +370,6 @@ TEST(ascent_relay, test_relay_json)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     std::cout << actions.to_yaml() << std::endl;
 
@@ -439,8 +431,6 @@ TEST(ascent_relay, test_relay_json_2)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     std::cout << actions.to_yaml() << std::endl;
 
@@ -497,8 +487,6 @@ TEST(ascent_relay, test_relay_yaml)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -555,8 +543,6 @@ TEST(ascent_relay, test_relay_yaml_2)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -750,8 +736,6 @@ TEST(ascent_relay, test_relay_subselection_no_data)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -819,8 +803,6 @@ TEST(ascent_relay, test_relay_subselection)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -888,8 +870,6 @@ TEST(ascent_relay, test_relay_no_cycle)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
@@ -1093,8 +1073,6 @@ TEST(ascent_relay, test_relay_sparse_topos)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
 
     //
