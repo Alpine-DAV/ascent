@@ -125,7 +125,6 @@ TEST(vtkh_warpx_streamlines_par, vtkh_warpx_streamlines_par)
 #endif
   const int maxAdvSteps = 1000;
 
-  MPI_Init(NULL, NULL);
   int comm_size, rank;
   MPI_Comm_size(MPI_COMM_WORLD, &comm_size);
   MPI_Comm_rank(MPI_COMM_WORLD, &rank);
@@ -212,7 +211,82 @@ TEST(vtkh_warpx_streamlines_par, vtkh_warpx_streamlines_par)
   scene.Render();
 
   MPI_Barrier(MPI_COMM_WORLD);
-  MPI_Finalize();
-  
+
   delete outWSL;
+}
+
+//----------------------------------------------------------------------------
+// With several particle domains on one rank, the seeds of all of them are
+// advected (GenerateChargedParticles used to re-allocate the seeds per domain).
+TEST(vtkh_warpx_streamlines_par, vtkh_warpx_streamlines_par_multi_particle_domains)
+{
+#ifdef VISKORES_ENABLE_KOKKOS
+  vtkh::InitializeKokkos();
+#endif
+  vtkh::SetMPICommHandle(MPI_Comm_c2f(MPI_COMM_WORLD));
+
+  viskores::io::VTKDataSetReader seedsReader(test_data_file("warpXparticles.vtk"));
+  viskores::cont::DataSet seedsData = seedsReader.ReadDataSet();
+  viskores::io::VTKDataSetReader fieldsReader(test_data_file("warpXfields.vtk"));
+  viskores::cont::DataSet fieldsData = fieldsReader.ReadDataSet();
+
+  // CFL step size, as in vtkh_warpx_streamlines_par
+  viskores::cont::CellSetStructured<3> cells;
+  fieldsData.GetCellSet().AsCellSet(cells);
+  const auto dims = cells.GetSchedulingRange(viskores::TopologyElementTagPoint());
+  const auto bounds = fieldsData.GetCoordinateSystem().GetBounds();
+  const viskores::Float64 dx = bounds.X.Length() / (dims[0] - 1);
+  const viskores::Float64 dy = bounds.Y.Length() / (dims[1] - 1);
+  const viskores::Float64 dz = bounds.Z.Length() / (dims[2] - 1);
+  const viskores::Float64 step_size =
+    1.0 / (2.99792458e8 * viskores::Sqrt(1. / (dx * dx) + 1. / (dy * dy) + 1. / (dz * dz)));
+
+  // global number of streamlines, with num_particle_domains copies of the
+  // particles on each rank
+  auto count_streamlines = [&](int num_particle_domains)
+  {
+    vtkh::DataSet data_set;
+    data_set.AddDomain(fieldsData, 0);
+    for(int d = 0; d < num_particle_domains; ++d)
+    {
+      data_set.AddDomain(seedsData, d + 1);
+    }
+
+    vtkh::WarpXStreamline warpx;
+    warpx.SetNumberOfSteps(10);
+    warpx.SetStepSize(step_size);
+    warpx.SetInput(&data_set);
+    warpx.SetOutputField("streamlines");
+    warpx.Update();
+    vtkh::DataSet *output = warpx.GetOutput();
+
+    long long num_streamlines = 0;
+    for(viskores::Id i = 0; i < output->GetNumberOfDomains(); ++i)
+    {
+      num_streamlines += output->GetDomain(i).GetCellSet().GetNumberOfCells();
+    }
+    delete output;
+
+    long long global_num_streamlines = 0;
+    MPI_Allreduce(&num_streamlines, &global_num_streamlines, 1,
+                  MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+    return global_num_streamlines;
+  };
+
+  const long long num_streamlines_1 = count_streamlines(1);
+  EXPECT_GT(num_streamlines_1, 0);
+  EXPECT_EQ(count_streamlines(2), 2 * num_streamlines_1);
+}
+
+//-----------------------------------------------------------------------------
+int main(int argc, char* argv[])
+{
+    int result = 0;
+
+    ::testing::InitGoogleTest(&argc, argv);
+    MPI_Init(&argc, &argv);
+    result = RUN_ALL_TESTS();
+    MPI_Finalize();
+
+    return result;
 }

@@ -16,10 +16,17 @@
 
 #include <ascent.hpp>
 #include <runtimes/ascent_vtkh_data_adapter.hpp>
+#include <vtkh/utils/viskores_dataset_info.hpp>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <math.h>
+#include <string>
+#include <type_traits>
+#include <vector>
 
 #include <viskores/cont/ArrayCopy.h>
+#include <viskores/cont/ArrayHandleRuntimeVec.h>
 
 #include <conduit_blueprint.hpp>
 #include <conduit_relay.hpp>
@@ -82,6 +89,39 @@ TEST(ascent_data_adapter, viskores_uniform_3d_to_blueprint)
     if(!success) info.print();
     EXPECT_TRUE(success);
 }
+
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, viskores_runtime_vec_scalar_to_blueprint)
+{
+    Node n;
+    ascent::about(n);
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    viskores::cont::DataSet ds = Make2DUniformDataSet0();
+    // Reproduce the one-component RuntimeVec returned by MIR.
+    const std::vector<viskores::Float64> expected = {10.0, 20.0, 30.0, 40.0, 50.0, 60.0};
+    auto components = viskores::cont::make_ArrayHandle(expected, viskores::CopyFlag::On);
+    auto runtime_values = viskores::cont::make_ArrayHandleRuntimeVec(1, components);
+    ds.AddField(viskores::cont::Field("runtime_scalar", viskores::cont::Field::Association::Points, runtime_values));
+
+    conduit::Node blueprint;
+    VTKHDataAdapter::ViskoresToBlueprintDataSet(&ds, blueprint, "topo", false);
+
+    conduit::Node info;
+    EXPECT_TRUE(conduit::blueprint::verify("mesh", blueprint, info)) << info.to_yaml();
+    ASSERT_TRUE(blueprint.has_path("fields/runtime_scalar/values"));
+    const conduit::float64_array actual = blueprint["fields/runtime_scalar/values"].as_float64_array();
+    ASSERT_EQ(actual.number_of_elements(), static_cast<conduit::index_t>(expected.size()));
+    for(conduit::index_t i = 0; i < actual.number_of_elements(); ++i)
+    {
+      EXPECT_DOUBLE_EQ(actual[i], expected[static_cast<size_t>(i)]);
+    }
+}
+
 
 //-----------------------------------------------------------------------------
 TEST(ascent_data_adapter, viskores_rectilinear_3d_to_blueprint)
@@ -403,6 +443,53 @@ TEST(ascent_data_adapter, non_interleaved_vector_field_zero_copy_round_trip)
         EXPECT_EQ(out_u[sample_id], in_u[sample_id]);
         EXPECT_EQ(out_v[sample_id], in_v[sample_id]);
         EXPECT_EQ(out_w[sample_id], in_w[sample_id]);
+    }
+
+    delete ds;
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, multiple_named_matsets_round_trip)
+{
+    Node about;
+    ascent::about(about);
+    if(about["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    Node data, verify_info;
+    conduit::blueprint::mesh::examples::venn("sparse_by_element", 20, 20, 0.25, data);
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    data["matsets/second_matset"].set(data["matsets/matset"]);
+    Node &second_map = data["matsets/second_matset/material_map"];
+    const std::vector<std::string> original_names = {"background", "circle_a", "circle_b", "circle_c"};
+    for(const std::string &name : original_names)
+    {
+        second_map.rename_child(name, "second_" + name);
+    }
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info)) << verify_info.to_yaml();
+
+    viskores::cont::DataSet *ds =
+        VTKHDataAdapter::BlueprintToViskoresDataSet(data, false, "topo");
+    ASSERT_NE(ds, nullptr);
+    Node round_trip, round_trip_info;
+    VTKHDataAdapter::ViskoresToBlueprintDataSet(ds, round_trip, "topo", false);
+    EXPECT_TRUE(conduit::blueprint::mesh::verify(round_trip, round_trip_info))
+        << round_trip_info.to_yaml();
+    ASSERT_TRUE(round_trip.has_path("matsets/matset/material_map"));
+    ASSERT_TRUE(round_trip.has_path("matsets/second_matset/material_map"));
+
+    for(const std::string &name : original_names)
+    {
+        ASSERT_TRUE(round_trip.has_path("matsets/matset/material_map/" + name));
+        ASSERT_TRUE(round_trip.has_path("matsets/second_matset/material_map/second_" + name));
+        // The adapter already renumbers non-positive IDs for Viskores MIR, but
+        // the two independent name-to-ID maps must remain consistent.
+        EXPECT_EQ(round_trip["matsets/matset/material_map/" + name].to_index_t(),
+                  round_trip["matsets/second_matset/material_map/second_" + name].to_index_t());
     }
 
     delete ds;
@@ -944,6 +1031,250 @@ TEST(ascent_data_adapter, rz_mesh_rectilinear)
     ascent.close();
 
     EXPECT_TRUE(check_test_image(output_file, 0.001f));
+}
+
+//-----------------------------------------------------------------------------
+// Rectilinear coordsets become a cartesian product of
+// ArrayHandle<viskores::FloatDefault>, the only layout Viskores and VTK-h
+// treat as rectilinear, for any coordinate dtype and whether or not Viskores
+// was built with Viskores_USE_DOUBLE_PRECISION. Coordinates are zero-copied
+// only if they are already of type viskores::FloatDefault, contiguous (no
+// stride) and aligned (any byte offset that is a multiple of the alignment).
+namespace
+{
+
+using FloatDefaultHandle = viskores::cont::ArrayHandle<viskores::FloatDefault>;
+using RectilinearCoords =
+    viskores::cont::ArrayHandleCartesianProduct<FloatDefaultHandle,
+                                                FloatDefaultHandle,
+                                                FloatDefaultHandle>;
+
+const index_t FLOAT_DEFAULT_ID =
+    std::is_same<viskores::FloatDefault, float64>::value ? DataType::FLOAT64_ID
+                                                         : DataType::FLOAT32_ID;
+
+// Memory layouts of coordinate values
+enum class CoordLayout
+{
+    Contiguous, // [v0, v1, ...]
+    Offset,     // [pad, v0, v1, ...]: contiguous, at a byte offset
+    Misaligned, // [half pad, v0, v1, ...]: contiguous, misaligned
+    Strided     // [v0, pad, v1, pad, ...]
+};
+
+std::string
+layout_name(CoordLayout layout)
+{
+    switch(layout)
+    {
+        case CoordLayout::Contiguous: return "contiguous";
+        case CoordLayout::Offset:     return "offset";
+        case CoordLayout::Misaligned: return "misaligned";
+        case CoordLayout::Strided:    return "strided";
+    }
+    return "unknown";
+}
+
+// Convert the values in n_vals to dtype_id, in the given layout. For the
+// offset and strided layouts, the values and their padding are stored in
+// n_storage, which must outlive n_vals.
+void
+convert_coord_values(Node &n_vals,
+                     index_t dtype_id,
+                     CoordLayout layout,
+                     Node &n_storage)
+{
+    Node n_converted;
+    n_vals.to_data_type(dtype_id, n_converted);
+    if(layout == CoordLayout::Contiguous)
+    {
+        n_vals.set(n_converted);
+        return;
+    }
+
+    const index_t num_vals = n_converted.dtype().number_of_elements();
+    const index_t ele_bytes = n_converted.dtype().element_bytes();
+    const bool strided = layout == CoordLayout::Strided;
+    const index_t offset = strided ? 0
+                         : (layout == CoordLayout::Misaligned ? ele_bytes / 2
+                                                              : ele_bytes);
+    const index_t stride = strided ? 2 * ele_bytes : ele_bytes;
+
+    // padding bytes are 0xff (NaN or -1), so misread values stand out
+    n_storage.set(DataType(dtype_id, strided ? 2 * num_vals : num_vals + 1));
+    uint8 *dest = (uint8 *) n_storage.data_ptr();
+    memset(dest, 0xff, n_storage.dtype().number_of_elements() * ele_bytes);
+    const uint8 *src = (const uint8 *) n_converted.data_ptr();
+    for(index_t i = 0; i < num_vals; ++i)
+    {
+        memcpy(dest + offset + i * stride, src + i * ele_bytes, ele_bytes);
+    }
+    n_vals.set_external(DataType(dtype_id,
+                                 num_vals,
+                                 offset,
+                                 stride,
+                                 ele_bytes,
+                                 Endianness::DEFAULT_ID),
+                        n_storage.data_ptr());
+}
+
+// Check that the coordinate system of ds is a FloatDefault cartesian product
+// of n_axes (and a single 0 for missing axes).
+void
+check_rectilinear_coords(const viskores::cont::DataSet &ds,
+                         const std::vector<const Node *> &n_axes,
+                         bool expect_zero_copy)
+{
+    EXPECT_TRUE(vtkh::VISKORESDataSetInfo::IsRectilinear(ds));
+    const viskores::cont::UnknownArrayHandle data = ds.GetCoordinateSystem().GetData();
+    ASSERT_TRUE(data.IsType<RectilinearCoords>());
+    const RectilinearCoords coords = data.AsArrayHandle<RectilinearCoords>();
+
+    const FloatDefaultHandle axes[3] = {coords.GetFirstArray(),
+                                        coords.GetSecondArray(),
+                                        coords.GetThirdArray()};
+    for(size_t a = 0; a < 3; ++a)
+    {
+        SCOPED_TRACE("axis " + std::to_string(a));
+        const auto portal = axes[a].ReadPortal();
+        if(a >= n_axes.size())
+        {
+            ASSERT_EQ(portal.GetNumberOfValues(), 1);
+            EXPECT_EQ(portal.Get(0), viskores::FloatDefault(0));
+            continue;
+        }
+
+        // compact first: compact_to copies bytes, so it also handles
+        // misaligned values
+        Node n_compact, n_expected;
+        n_axes[a]->compact_to(n_compact);
+        n_compact.to_float64_array(n_expected);
+        const float64_array expected = n_expected.value();
+        ASSERT_EQ(portal.GetNumberOfValues(), expected.number_of_elements());
+        for(viskores::Id i = 0; i < portal.GetNumberOfValues(); ++i)
+        {
+            EXPECT_EQ(portal.Get(i), static_cast<viskores::FloatDefault>(expected[i]));
+        }
+
+        // element_ptr(0) includes the byte offset, unlike data_ptr()
+        const void *viskores_ptr = portal.GetArray();
+        if(expect_zero_copy)
+        {
+            EXPECT_EQ(viskores_ptr, n_axes[a]->element_ptr(0));
+        }
+        else
+        {
+            EXPECT_NE(viskores_ptr, n_axes[a]->element_ptr(0));
+        }
+    }
+}
+
+} // namespace
+
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, rectilinear_coord_dtypes_to_viskores)
+{
+    Node n;
+    ascent::about(n);
+    // only run this test if ascent was built with viskores support
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    for(const index_t dtype_id : {(index_t) DataType::FLOAT64_ID,
+                                  (index_t) DataType::FLOAT32_ID,
+                                  (index_t) DataType::INT32_ID})
+    for(const index_t nz : {0, 4})
+    for(const CoordLayout layout : {CoordLayout::Contiguous,
+                                    CoordLayout::Offset,
+                                    CoordLayout::Misaligned,
+                                    CoordLayout::Strided})
+    for(const bool zero_copy : {false, true})
+    {
+        // misaligned values of other dtypes take the same conversion path
+        // as strided ones
+        if(layout == CoordLayout::Misaligned && dtype_id != FLOAT_DEFAULT_ID)
+        {
+            continue;
+        }
+        SCOPED_TRACE("dtype: " + DataType::id_to_name(dtype_id) +
+                     ", nz: " + std::to_string(nz) +
+                     ", layout: " + layout_name(layout) +
+                     ", zero_copy: " + std::to_string(zero_copy));
+
+        Node mesh, verify_info;
+        conduit::blueprint::mesh::examples::braid("rectilinear", 5, 3, nz, mesh);
+        Node &n_vals = mesh["coordsets/coords/values"];
+
+        std::vector<std::string> axis_names = {"x", "y"};
+        if(nz > 0)
+        {
+            axis_names.push_back("z");
+        }
+        Node n_storage[3];
+        std::vector<const Node *> n_axes;
+        for(size_t a = 0; a < axis_names.size(); ++a)
+        {
+            convert_coord_values(n_vals[axis_names[a]], dtype_id, layout, n_storage[a]);
+            n_axes.push_back(&n_vals[axis_names[a]]);
+            if(layout == CoordLayout::Misaligned)
+            {
+                ASSERT_NE(reinterpret_cast<std::uintptr_t>(n_axes.back()->element_ptr(0)) %
+                              alignof(viskores::FloatDefault),
+                          0u);
+            }
+        }
+        EXPECT_TRUE(conduit::blueprint::mesh::verify(mesh, verify_info));
+
+        viskores::cont::DataSet *ds =
+            VTKHDataAdapter::BlueprintToViskoresDataSet(mesh, zero_copy, "mesh");
+        check_rectilinear_coords(*ds,
+                                 n_axes,
+                                 zero_copy &&
+                                 (layout == CoordLayout::Contiguous ||
+                                  layout == CoordLayout::Offset) &&
+                                 dtype_id == FLOAT_DEFAULT_ID);
+        delete ds;
+    }
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, rz_rectilinear_coord_dtypes_to_viskores)
+{
+    Node n;
+    ascent::about(n);
+    // only run this test if ascent was built with viskores support
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    for(const index_t dtype_id : {(index_t) DataType::FLOAT64_ID,
+                                  (index_t) DataType::FLOAT32_ID})
+    for(const bool zero_copy : {false, true})
+    {
+        SCOPED_TRACE("dtype: " + DataType::id_to_name(dtype_id) +
+                     ", zero_copy: " + std::to_string(zero_copy));
+
+        Node mesh, verify_info;
+        conduit::blueprint::mesh::examples::rz_cylinder("rectilinear", 10, 10, mesh);
+        Node &n_vals = mesh["coordsets/coords/values"];
+        Node n_storage[2];
+        convert_coord_values(n_vals["r"], dtype_id, CoordLayout::Contiguous, n_storage[0]);
+        convert_coord_values(n_vals["z"], dtype_id, CoordLayout::Contiguous, n_storage[1]);
+        EXPECT_TRUE(conduit::blueprint::mesh::verify(mesh, verify_info));
+
+        viskores::cont::DataSet *ds =
+            VTKHDataAdapter::BlueprintToViskoresDataSet(mesh, zero_copy, "topo");
+        // Viskores coordinates are (z, r, 0)
+        check_rectilinear_coords(*ds,
+                                 {&n_vals["z"], &n_vals["r"]},
+                                 zero_copy && dtype_id == FLOAT_DEFAULT_ID);
+        delete ds;
+    }
 }
 
 //-----------------------------------------------------------------------------

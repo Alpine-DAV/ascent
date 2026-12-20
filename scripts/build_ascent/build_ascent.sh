@@ -34,8 +34,10 @@ enable_find_mpi="${enable_find_mpi:=ON}"
 enable_tests="${enable_tests:=OFF}"
 enable_verbose="${enable_verbose:=ON}"
 enable_64bit_ids="${enable_64bit_ids:=OFF}"
+# Viskores floating-point type (viskores::FloatDefault): double if ON, float if OFF
+enable_double_precision="${enable_double_precision:=ON}"
 build_jobs="${build_jobs:=6}"
-build_config="${build_config:=Debug}"
+build_config="${build_config:=Release}"
 build_shared_libs="${build_shared_libs:=ON}"
 
 # tpl controls
@@ -540,6 +542,7 @@ if [ ! -d ${conduit_src_dir} ]; then
   cd ${conduit_src_dir}
   echo "**** Applying Patches to ${conduit_tarball}"
   patch -p1 < ${script_dir}/2026_10_20_conduit_braid_exact_endpoints.patch
+  patch -p1 < ${script_dir}/2026_11_13_conduit_pip_v_fix.patch
   cd ${root_dir}
 fi
 
@@ -611,6 +614,12 @@ fi
 if [ ! -d ${kokkos_src_dir} ]; then
   echo "**** Extracting ${kokkos_tarball}"
   tar ${tar_extra_args} -xzf ${kokkos_tarball} -C ${source_dir}
+
+  # apply patches
+  cd ${kokkos_src_dir}
+  echo "**** Applying Patches to ${kokkos_tarball}"
+  patch -p1 < ${script_dir}/2026_10_28_kokkos-fix-oneapi-2026-usm-address-space-removal.patch
+  cd ${root_dir}
 fi
 
 kokkos_extra_cmake_args=""
@@ -647,7 +656,10 @@ if [[ "$enable_hip" == "ON" ]]; then
 fi
 
 if [[ "$enable_sycl" == "ON" ]]; then
-  kokkos_extra_cmake_args="-DCMAKE_CXX_FLAGS=-fPIC -fp-model=precise -Wno-unused-command-line-argument -Wno-deprecated-declarations -fsycl-device-code-split=per_kernel -fsycl-max-parallel-link-jobs=128"
+  # Note: no CMAKE_CXX_FLAGS needed here. Kokkos adds the SYCL compiler and
+  # link flags itself when Kokkos_ENABLE_SYCL=ON; passing additional flags
+  # here requires quoting the whole -DCMAKE_CXX_FLAGS="..." value, otherwise
+  # the trailing flags leak into cmake as bare (unknown) arguments.
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ENABLE_SYCL=ON"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DKokkos_ARCH_INTEL_PVC=ON"
   kokkos_extra_cmake_args="${kokkos_extra_cmake_args} -DCMAKE_CXX_EXTENSIONS=OFF"
@@ -702,6 +714,7 @@ if [ ! -d ${viskores_src_dir} ]; then
   patch -p1 < ${script_dir}/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch
   patch -p1 < ${script_dir}/2026_09_15_viskores_extrusion_connectivity.patch
   patch -p1 < ${script_dir}/2026_09_28_viskores_mir_fixes.patch
+  patch -p1 < ${script_dir}/2026_12_1_viskores_diy_fmt_vs26_fix.patch
   cd ${root_dir}
 fi
 
@@ -723,7 +736,7 @@ fi
 if [[ "$enable_sycl" == "ON" ]]; then
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DViskores_ENABLE_KOKKOS=ON"
   viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_PREFIX_PATH=${kokkos_install_dir}"
-  viskores_extra_cmake_args="-DCMAKE_CXX_FLAGS=-fPIC -fp-model=precise -Wno-unused-command-line-argument -Wno-deprecated-declarations -fsycl-device-code-split=per_kernel -fsycl-max-parallel-link-jobs=128"
+  viskores_extra_cmake_args="${viskores_extra_cmake_args} -DCMAKE_CXX_FLAGS=\"-fPIC -fp-model=precise -Wno-unused-command-line-argument -Wno-deprecated-declarations -fsycl-device-code-split=per_kernel -fsycl-max-parallel-link-jobs=128 -flink-huge-device-code\""
 fi
 
 
@@ -738,15 +751,15 @@ cmake -S ${viskores_src_dir} -B ${viskores_build_dir} ${cmake_compiler_settings}
   -DCMAKE_BUILD_TYPE=${build_config} \
   -DBUILD_SHARED_LIBS=${build_shared_libs} \
   -DViskores_USE_64BIT_IDS=${enable_64bit_ids} \
-  -DViskores_USE_DOUBLE_PRECISION=ON \
+  -DViskores_USE_DOUBLE_PRECISION=${enable_double_precision} \
   -DViskores_USE_DEFAULT_TYPES_FOR_ASCENT=OFF \
   -DViskores_ENABLE_MPI=${enable_mpi} \
   -DViskores_ENABLE_OPENMP=${enable_openmp}\
   -DViskores_ENABLE_RENDERING=ON \
   -DViskores_ENABLE_TESTING=OFF\
   -DBUILD_TESTING=OFF \
-  -DViskores_ENABLE_BENCHMARKS=OFF ${viskores_extra_cmake_args} \
-  -DCMAKE_INSTALL_PREFIX=${viskores_install_dir}
+  -DViskores_ENABLE_BENCHMARKS=OFF \
+  -DCMAKE_INSTALL_PREFIX=${viskores_install_dir} ${viskores_extra_cmake_args}
 
 echo "**** Building Viskores v${viskores_version}"
 cmake --build ${viskores_build_dir} --config ${build_config} -j${build_jobs}
@@ -794,6 +807,10 @@ if [[ "$enable_hip" == "ON" ]]; then
     camp_extra_cmake_args="${camp_extra_cmake_args} -DROCM_PATH=${ROCM_PATH}"
 fi
 
+if [[ "$enable_sycl" == "ON" ]]; then
+    camp_extra_cmake_args="${camp_extra_cmake_args} -DENABLE_SYCL=ON"
+fi
+
 echo "**** Configuring Camp ${camp_version}"
 cmake -S ${camp_src_dir} -B ${camp_build_dir} ${cmake_compiler_settings} \
   -DCMAKE_VERBOSE_MAKEFILE:BOOL=${enable_verbose}\
@@ -834,6 +851,12 @@ fi
 if [ ! -d ${raja_src_dir} ]; then
   echo "**** Extracting ${raja_tarball}"
   tar ${tar_extra_args} -xzf ${raja_tarball} -C ${source_dir}
+
+  # apply patches
+  cd ${raja_src_dir}
+  echo "**** Applying Patches to ${raja_tarball}"
+  patch -p1 < ${script_dir}/2026_10_28_raja-include-sycl-compat-for-SYCL_EXTERNAL.patch
+  cd ${root_dir}
 fi
 
 raja_extra_cmake_args=""
@@ -849,6 +872,11 @@ if [[ "$enable_hip" == "ON" ]]; then
   raja_extra_cmake_args="${raja_extra_cmake_args} -DROCM_PATH=${ROCM_PATH}"
 fi
 
+if [[ "$enable_sycl" == "ON" ]]; then
+    raja_extra_cmake_args="${raja_extra_cmake_args} -DENABLE_SYCL=ON"
+    raja_extra_cmake_args="${raja_extra_cmake_args} -DCMAKE_CXX_FLAGS=\"-fsycl -fsycl-device-code-split=per_kernel -fsycl-max-parallel-link-jobs=128 -flink-huge-device-code\""
+fi
+
 echo "**** Configuring RAJA ${raja_version}"
 cmake -S ${raja_src_dir} -B ${raja_build_dir} ${cmake_compiler_settings} \
   -DCMAKE_VERBOSE_MAKEFILE:BOOL=${enable_verbose}\
@@ -859,9 +887,9 @@ cmake -S ${raja_src_dir} -B ${raja_build_dir} ${cmake_compiler_settings} \
   -DENABLE_TESTS=OFF \
   -DRAJA_ENABLE_TESTS=OFF \
   -DENABLE_EXAMPLES=OFF \
-  -DRAJA_ENABLE_EXERCISES=OFF ${raja_extra_cmake_args} \
+  -DRAJA_ENABLE_EXERCISES=OFF \
   -DCMAKE_INSTALL_PREFIX=${raja_install_dir} \
-  -DRAJA_ENABLE_VECTORIZATION=${raja_enable_vectorization}
+  -DRAJA_ENABLE_VECTORIZATION=${raja_enable_vectorization} ${raja_extra_cmake_args}
 
 echo "**** Building RAJA ${raja_version}"
 cmake --build ${raja_build_dir} --config ${build_config} -j${build_jobs}
@@ -1136,6 +1164,12 @@ if [[ "$enable_hip" == "ON" ]]; then
     echo 'set(CMAKE_HIP_ARCHITECTURES ' ${ROCM_ARCH} ' CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(ROCM_PATH ' ${ROCM_PATH} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
     echo 'set(KOKKOS_DIR ' ${kokkos_install_dir} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
+fi
+
+if [[ "$enable_sycl" == "ON" ]]; then
+    echo 'set(BLT_CXX_STD c++17 CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
+    echo 'set(KOKKOS_DIR ' ${kokkos_install_dir} ' CACHE PATH "")' >> ${root_dir}/ascent-config.cmake
+    echo 'set(CMAKE_CXX_FLAGS "-fPIC -fp-model=precise -fsycl -fsycl-device-code-split=per_kernel -fsycl-max-parallel-link-jobs=128 -flink-huge-device-code" CACHE STRING "")' >> ${root_dir}/ascent-config.cmake
 fi
 
 # build only if install doesn't exist

@@ -1,5 +1,6 @@
 #include "MIR.hpp"
 
+#include <viskores/cont/ArrayCopy.h>
 #include <viskores/filter/contour/MIRFilter.h>
 
 namespace vtkh
@@ -35,13 +36,15 @@ MIR::~MIR()
 }
 
 void
-MIR::SetMatSet(const std::string matset_name)
+MIR::SetMatSetFields(const std::string &lengths_name,
+                     const std::string &offsets_name,
+                     const std::string &ids_name,
+                     const std::string &vfs_name)
 {
-  m_matset_name = matset_name;
-  m_lengths_name = "sizes";// matset_name + "_lengths";
-  m_offsets_name = "offsets";// matset_name + "_offsets";
-  m_ids_name = "material_ids";// matset_name + "_ids";
-  m_vfs_name = "volume_fractions";// matset_name + "_vfs";
+  m_lengths_name = lengths_name;
+  m_offsets_name = offsets_name;
+  m_ids_name = ids_name;
+  m_vfs_name = vfs_name;
 }
 
 void
@@ -78,15 +81,10 @@ void
 MIR::PreExecute()
 {
   Filter::PreExecute();
-  std::string lengths_field ="sizes";// m_matset_name + "_lengths";
-  std::string offsets_field = "offsets";//m_matset_name + "_offsets";
-  std::string ids_field = "material_ids";//m_matset_name + "_ids";
-  std::string vfs_field = "volume_fractions";//m_matset_name + "_vfs";
-
-  Filter::CheckForRequiredField(lengths_field);
-  Filter::CheckForRequiredField(offsets_field);
-  Filter::CheckForRequiredField(ids_field);
-  Filter::CheckForRequiredField(vfs_field);
+  Filter::CheckForRequiredField(m_lengths_name);
+  Filter::CheckForRequiredField(m_offsets_name);
+  Filter::CheckForRequiredField(m_ids_name);
+  Filter::CheckForRequiredField(m_vfs_name);
 }
 
 void
@@ -107,7 +105,27 @@ void MIR::DoExecute()
     viskores::Id domain_id;
     viskores::cont::DataSet dom;
     this->m_input->GetDomain(i, dom, domain_id);
-    viskores::filter::contour::MIRFilter mir; 
+
+    // PreExecute only checks that the matset fields exist in some domain:
+    // skip domains without a matset, like other filters skip domains
+    // without their field
+    if(!dom.HasField(m_lengths_name) ||
+       !dom.HasField(m_offsets_name) ||
+       !dom.HasField(m_ids_name) ||
+       !dom.HasField(m_vfs_name))
+    {
+      continue;
+    }
+
+    // Viskores' MIRFilter requires the volume fractions as
+    // ArrayHandle<viskores::FloatDefault>, which is float32 if Viskores was
+    // built without Viskores_USE_DOUBLE_PRECISION: convert them if needed.
+    const viskores::cont::Field vfs_field = dom.GetField(m_vfs_name);
+    viskores::cont::ArrayHandle<viskores::FloatDefault> vfs_float_default;
+    viskores::cont::ArrayCopyShallowIfPossible(vfs_field.GetData(), vfs_float_default);
+    dom.AddField(viskores::cont::Field(m_vfs_name, vfs_field.GetAssociation(), vfs_float_default));
+
+    viskores::filter::contour::MIRFilter mir;
     mir.SetLengthCellSetName(m_lengths_name);
     mir.SetPositionCellSetName(m_offsets_name);
     mir.SetIDWholeSetName(m_ids_name);

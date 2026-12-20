@@ -759,53 +759,53 @@ void test_binning_pipline_filter(const std::string &tag,
 //
 //
 // //-----------------------------------------------------------------------------
-// TEST(ascent_binning, binning_basic_meshes_2d)
-// {
-//   // the viskores runtime is currently our only rendering runtime
-//   Node n;
-//   ascent::about(n);
-//   // only run this test if ascent was built with viskores support
-//   if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
-//   {
-//     ASCENT_INFO("Ascent support disabled, skipping test");
-//     return;
-//   }
-//
-//   //
-//   // Create an example mesh.
-//   //
-//
-//   // for all cases
-//   // extents of basic are -10, 10
-//   // with 3x3 nodes, there are 4 elements
-//   //
-//
-//
-//   // "uniform", "rectilinear", "structured","tris", "quads", "polygons"
-//
-//   Node data;
-//   generate_2d_basic_test_mesh("uniform", 3, 3,data);
-//   test_binning_basic_mesh_2d_quads("2d_uniform_3_3_0",data);
-//
-//   generate_2d_basic_test_mesh("rectilinear", 3, 3,data);
-//   test_binning_basic_mesh_2d_quads("2d_rectilinear_3_3_0",data);
-//
-//   // TODO: UNSUPPORTED
-//   // generate_2d_basic_test_mesh("structured", 3, 3, data);
-//   // test_binning_basic_mesh_2d(data,"2d_structured_3_3_0");
-//
-//   generate_2d_basic_test_mesh("quads", 3, 3,data);
-//   test_binning_basic_mesh_2d_quads("2d_quads_3_3_0",data);
-//   // TODO: UNSUPPORTED
-//   // generate_2d_basic_test_mesh("polygons", 3, 3,data);
-//   // test_binning_basic_mesh_2d_quads("2d_polygons_3_3_0",data);
-//
-//   // triangles produce different counts
-//   generate_2d_basic_test_mesh("tris", 3, 3,data);
-//   test_binning_basic_mesh_2d_tris("2d_tris_3_3_0",data);
-//
-//
-// }
+TEST(ascent_binning, binning_basic_meshes_2d)
+{
+  // the viskores runtime is currently our only rendering runtime
+  Node n;
+  ascent::about(n);
+  // only run this test if ascent was built with viskores support
+  if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+  {
+    ASCENT_INFO("Ascent support disabled, skipping test");
+    return;
+  }
+
+  //
+  // Create an example mesh.
+  //
+
+  // for all cases
+  // extents of basic are -10, 10
+  // with 3x3 nodes, there are 4 elements
+  //
+
+
+  // "uniform", "rectilinear", "structured","tris", "quads", "polygons"
+
+  Node data;
+  generate_2d_basic_test_mesh("uniform", 3, 3,data);
+  test_binning_basic_mesh_2d_quads("2d_uniform_3_3_0",data);
+
+  generate_2d_basic_test_mesh("rectilinear", 3, 3,data);
+  test_binning_basic_mesh_2d_quads("2d_rectilinear_3_3_0",data);
+
+  // TODO: UNSUPPORTED
+  // generate_2d_basic_test_mesh("structured", 3, 3, data);
+  // test_binning_basic_mesh_2d(data,"2d_structured_3_3_0");
+
+  generate_2d_basic_test_mesh("quads", 3, 3,data);
+  test_binning_basic_mesh_2d_quads("2d_quads_3_3_0",data);
+  // TODO: UNSUPPORTED
+  // generate_2d_basic_test_mesh("polygons", 3, 3,data);
+  // test_binning_basic_mesh_2d_quads("2d_polygons_3_3_0",data);
+
+  // triangles produce different counts
+  generate_2d_basic_test_mesh("tris", 3, 3,data);
+  test_binning_basic_mesh_2d_tris("2d_tris_3_3_0",data);
+
+
+}
 //
 // //-----------------------------------------------------------------------------
 // TEST(ascent_binning, binning_basic_meshes_3d)
@@ -945,6 +945,81 @@ void test_binning_pipline_filter(const std::string &tag,
 // }
 
 //-----------------------------------------------------------------------------
+TEST(ascent_binning, binning_float32_coords)
+{
+  runtime::expressions::register_builtin();
+  const std::string x_bins = "binning('f', 'sum', [axis('x', num_bins=2)])";
+  conduit::Node res;
+
+  // n points in [0, 1]^3 with float32 coordinates, and a field f
+  const float32 xs[] = {0, 1, 0, 1};
+  const float32 ys[] = {0, 0, 1, 1};
+  const int32 conn[] = {0, 1, 2, 3};
+  const float64 fs[] = {0, 1, 2, 3};
+  auto points = [&](int n, Node &data)
+  {
+    data.reset();
+    Node &domain = data.append();
+    domain["coordsets/coords/type"] = "explicit";
+    domain["coordsets/coords/values/x"].set(xs, n);
+    domain["coordsets/coords/values/y"].set(ys, n);
+    domain["coordsets/coords/values/z"].set(ys, n);
+    domain["topologies/mesh/type"] = "unstructured";
+    domain["topologies/mesh/coordset"] = "coords";
+    domain["topologies/mesh/elements/shape"] = "point";
+    domain["topologies/mesh/elements/connectivity"].set(conn, n);
+    domain["fields/f/association"] = "element";
+    domain["fields/f/topology"] = "mesh";
+    domain["fields/f/values"].set(fs, n);
+    domain["state/cycle"] = 100;
+    domain["state/domain_id"] = 0;
+  };
+
+  Node point_data;
+  points(4, point_data);
+  runtime::expressions::ExpressionEval point_eval(&point_data);
+  res = point_eval.evaluate("bounds()");
+  EXPECT_EQ(res["attrs/min/value"].to_yaml(), "[0.0, 0.0, 0.0]");
+  EXPECT_EQ(res["attrs/max/value"].to_yaml(), "[1.0, 1.0, 1.0]");
+  // f = 0 + 2 at x = 0, 1 + 3 at x = 1
+  res = point_eval.evaluate(x_bins);
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[2.0, 4.0]");
+
+  // without points, there are no bounds, as with float64 coordinates
+  Node no_data;
+  points(0, no_data);
+  runtime::expressions::ExpressionEval no_eval(&no_data);
+  EXPECT_THROW(no_eval.evaluate(x_bins), conduit::Error);
+
+  // a 2x2x2 rectilinear grid in [0, 1]^3, f = 0, ..., 7 per vertex
+  Node grid_data;
+  Node &grid = grid_data.append();
+  const float32 edges[] = {0, 1};
+  const float64 gs[] = {0, 1, 2, 3, 4, 5, 6, 7};
+  grid["coordsets/coords/type"] = "rectilinear";
+  grid["coordsets/coords/values/x"].set(edges, 2);
+  grid["coordsets/coords/values/y"].set(edges, 2);
+  grid["coordsets/coords/values/z"].set(edges, 2);
+  grid["topologies/mesh/type"] = "rectilinear";
+  grid["topologies/mesh/coordset"] = "coords";
+  grid["fields/f/association"] = "vertex";
+  grid["fields/f/topology"] = "mesh";
+  grid["fields/f/values"].set(gs, 8);
+  grid["state/cycle"] = 100;
+  grid["state/domain_id"] = 0;
+
+  runtime::expressions::ExpressionEval grid_eval(&grid_data);
+  res = grid_eval.evaluate("bounds()");
+  EXPECT_EQ(res["attrs/min/value"].to_yaml(), "[0.0, 0.0, 0.0]");
+  EXPECT_EQ(res["attrs/max/value"].to_yaml(), "[1.0, 1.0, 1.0]");
+  // f = 0 + 2 + 4 + 6 at x = 0, 1 + 3 + 5 + 7 at x = 1
+  res = grid_eval.evaluate(x_bins);
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[12.0, 16.0]");
+
+  runtime::expressions::ExpressionEval::reset_cache();
+}
+
+//-----------------------------------------------------------------------------
 TEST(ascent_binning, filter_braid_binning_mesh)
 {
   // the viskores runtime is currently our only rendering runtime
@@ -1020,6 +1095,48 @@ TEST(ascent_binning, filter_braid_binning_mesh)
   ascent.close();
 
   EXPECT_TRUE(check_test_image(output_file, 0.1,""));
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_binning, binning_uniform_domains)
+{
+  // two uniform domains of one cell each: x in [1, 2], then x in [0, 1]
+  Node data;
+  const float64 one[] = {1};
+  for(int i = 0; i < 2; ++i)
+  {
+    Node &dom = data.append();
+    dom["state/cycle"] = 100;
+    dom["state/domain_id"] = i;
+    dom["coordsets/coords/type"] = "uniform";
+    dom["coordsets/coords/dims/i"] = 2;
+    dom["coordsets/coords/dims/j"] = 2;
+    dom["coordsets/coords/dims/k"] = 2;
+    dom["coordsets/coords/origin/x"] = 1.0 - i;
+    dom["coordsets/coords/origin/y"] = 0.0;
+    dom["coordsets/coords/origin/z"] = 0.0;
+    dom["coordsets/coords/spacing/dx"] = 1.0;
+    dom["coordsets/coords/spacing/dy"] = 1.0;
+    dom["coordsets/coords/spacing/dz"] = 1.0;
+    dom["topologies/mesh/type"] = "uniform";
+    dom["topologies/mesh/coordset"] = "coords";
+    dom["fields/ones/association"] = "element";
+    dom["fields/ones/topology"] = "mesh";
+    dom["fields/ones/values"].set(one, 1);
+  }
+
+  runtime::expressions::register_builtin();
+  runtime::expressions::ExpressionEval eval(&data);
+
+  conduit::Node res = eval.evaluate("bounds()");
+  EXPECT_EQ(res["attrs/min/value"].to_yaml(), "[0.0, 0.0, 0.0]");
+  EXPECT_EQ(res["attrs/max/value"].to_yaml(), "[2.0, 1.0, 1.0]");
+
+  // one cell in each bin along x
+  res = eval.evaluate("binning('ones', 'sum', [axis('x', num_bins=2)])");
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[1.0, 1.0]");
+
+  runtime::expressions::ExpressionEval::reset_cache();
 }
 
 //-----------------------------------------------------------------------------
@@ -1250,6 +1367,54 @@ TEST(ascent_binning, expr_braid_non_spatial_bins)
 
   ascent.close();
 
+}
+
+//-----------------------------------------------------------------------------
+TEST(ascent_binning, binning_count)
+{
+  // 4 points with a field f = 0, 1, 2, 3 and an integer field id
+  Node data;
+  Node &domain = data.append();
+  const float64 x[] = {0, 1, 0, 1};
+  const float64 y[] = {0, 0, 1, 1};
+  const int32 conn[] = {0, 1, 2, 3};
+  const float64 f[] = {0, 1, 2, 3};
+  const int64 id[] = {10, 11, 12, 13};
+  domain["coordsets/coords/type"] = "explicit";
+  domain["coordsets/coords/values/x"].set(x, 4);
+  domain["coordsets/coords/values/y"].set(y, 4);
+  domain["topologies/mesh/type"] = "unstructured";
+  domain["topologies/mesh/coordset"] = "coords";
+  domain["topologies/mesh/elements/shape"] = "point";
+  domain["topologies/mesh/elements/connectivity"].set(conn, 4);
+  domain["fields/f/association"] = "element";
+  domain["fields/f/topology"] = "mesh";
+  domain["fields/f/values"].set(f, 4);
+  domain["fields/id/association"] = "element";
+  domain["fields/id/topology"] = "mesh";
+  domain["fields/id/values"].set(id, 4);
+  domain["state/cycle"] = 100;
+  domain["state/domain_id"] = 0;
+
+  runtime::expressions::register_builtin();
+  runtime::expressions::ExpressionEval eval(&data);
+
+  // bins [0, 2), [2, 4), [4, 6)
+  const std::string axes = "[axis('f', num_bins=3, min_val=0, max_val=6)]";
+  conduit::Node res = eval.evaluate("binning('f', 'count', " + axes + ")");
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[2.0, 2.0, 0.0]");
+
+  res = eval.evaluate("binning('', 'count', " + axes + ")");
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[2.0, 2.0, 0.0]");
+
+  // count does not read the values of the reduction variable
+  res = eval.evaluate("binning('id', 'count', " + axes + ")");
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[2.0, 2.0, 0.0]");
+
+  res = eval.evaluate("binning('', 'count', " + axes + ", empty_bin_val=-1)");
+  EXPECT_EQ(res["attrs/value/value"].to_yaml(), "[2.0, 2.0, -1.0]");
+
+  runtime::expressions::ExpressionEval::reset_cache();
 }
 
 //-----------------------------------------------------------------------------

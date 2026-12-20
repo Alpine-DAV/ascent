@@ -174,7 +174,6 @@ int main(int argc, char **argv)
   add_scenes["action"] = "add_scenes";
   add_scenes["scenes"] = scenes;
 
-  // action.append()["action"] = "execute";
 
   // Print our full actions tree
   if (mpi_rank == 0)

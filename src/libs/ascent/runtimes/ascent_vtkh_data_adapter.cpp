@@ -18,6 +18,7 @@
 #include <limits.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <cstdlib>
 #include <sstream>
 #include <type_traits>
@@ -35,7 +36,6 @@
 #include <ascent_logging_old.hpp>
 
 // Viskores includes
-#define VISKORES_USE_DOUBLE_PRECISION
 #include <viskores/cont/DataSet.h>
 #include <viskores/cont/Algorithm.h>
 #include <viskores/cont/ArrayCopy.h>
@@ -64,6 +64,25 @@ using namespace conduit;
 //-----------------------------------------------------------------------------
 namespace ascent
 {
+
+std::string
+VTKHDataAdapter::MatsetFieldPrefix(const std::string &matset_name)
+{
+  return "__ascent_matset_" + matset_name + "_";
+}
+
+std::string
+VTKHDataAdapter::MatsetFieldName(const std::string &matset_name,
+                                 const std::string &component)
+{
+  return MatsetFieldPrefix(matset_name) + component;
+}
+
+bool
+VTKHDataAdapter::IsMatsetField(const std::string &field_name)
+{
+  return field_name.rfind("__ascent_matset_", 0) == 0;
+}
 
 //-----------------------------------------------------------------------------
 // -- begin detail:: --
@@ -136,6 +155,86 @@ void CopyArray(viskores::cont::ArrayHandle<T> &viskores_handle, const T* vals_pt
   }
 
   viskores_handle = viskores::cont::make_ArrayHandle(vals_ptr, size, copy);
+}
+
+// Get the values of one axis of a rectilinear coordset as a
+// viskores::FloatDefault array: zero-copy (if requested) when the values are
+// of that type, contiguous (no stride) and aligned (any byte offset that is a
+// multiple of alignof(FloatDefault)), otherwise copied or converted into a new
+// array.
+//
+// Viskores and VTK-h only treat a cartesian product of
+// ArrayHandle<viskores::FloatDefault> as rectilinear (e.g., Viskores'
+// DataSetBuilderRectilinear and CellLocatorGeneral, and VTK-h's
+// VISKORESDataSetInfo::IsRectilinear and VolumeRenderer). FloatDefault is
+// float64 if Viskores was built with Viskores_USE_DOUBLE_PRECISION=ON and
+// float32 otherwise.
+viskores::cont::ArrayHandle<viskores::FloatDefault>
+BlueprintCoordValuesToFloatDefaultArray(const conduit::Node &n_vals,
+                                        const std::string &axis_name,
+                                        bool zero_copy)
+{
+  using FloatDefault = viskores::FloatDefault;
+  constexpr bool is_float64 = std::is_same<FloatDefault, float64>::value;
+  static_assert(is_float64 || std::is_same<FloatDefault, float32>::value,
+                "viskores::FloatDefault is expected to be float32 or float64");
+
+  const conduit::DataType &dtype = n_vals.dtype();
+  const index_t num_vals = dtype.number_of_elements();
+  const bool is_float_default = is_float64 ? dtype.is_float64() : dtype.is_float32();
+  // unlike Node::is_compact(), this allows a byte offset, e.g. a view into a
+  // larger buffer
+  const bool is_contiguous = num_vals <= 1 ||
+                             dtype.stride() == dtype.element_bytes();
+  // a byte offset can leave the values misaligned, e.g. float64 values after
+  // an odd number of int32 values in a packed buffer: reading them through a
+  // FloatDefault pointer is undefined behavior
+  const bool is_aligned =
+      reinterpret_cast<std::uintptr_t>(n_vals.element_ptr(0)) % alignof(FloatDefault) == 0;
+
+  viskores::cont::ArrayHandle<FloatDefault> viskores_handle;
+  if(is_float_default && is_contiguous && is_aligned)
+  {
+    viskores_handle = viskores::cont::make_ArrayHandle(
+        static_cast<const FloatDefault*>(n_vals.element_ptr(0)),
+        static_cast<viskores::Id>(num_vals),
+        zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On);
+    return viskores_handle;
+  }
+
+  if(zero_copy)
+  {
+    ASCENT_LOG_DEBUG("Zero-copy requested, but " << axis_name <<
+                     " coordinate data is " <<
+                     (!is_contiguous ? "strided " : (!is_aligned ? "misaligned " : "")) <<
+                     dtype.name() << " and Viskores expects contiguous, aligned " <<
+                     (is_float64 ? "float64" : "float32") <<
+                     " (viskores::FloatDefault). Copying " << axis_name <<
+                     " coordinate data.");
+  }
+  viskores_handle.Allocate(num_vals);
+  FloatDefault *viskores_ptr = vtkh::GetVISKORESPointer(viskores_handle);
+  if(is_float_default && is_contiguous)
+  {
+    // misaligned: copy the bytes
+    memcpy(viskores_ptr, n_vals.element_ptr(0), sizeof(FloatDefault) * num_vals);
+  }
+  else
+  {
+    Node n_tmp;
+    n_tmp.set_external(is_float64 ? DataType::float64(num_vals)
+                                  : DataType::float32(num_vals),
+                       viskores_ptr);
+    if(is_float64)
+    {
+      n_vals.to_float64_array(n_tmp);
+    }
+    else
+    {
+      n_vals.to_float32_array(n_tmp);
+    }
+  }
+  return viskores_handle;
 }
 
 // Convert a Conduit integer array into a standard vector.
@@ -1622,119 +1721,37 @@ VTKHDataAdapter::RectilinearBlueprintToViskoresDataSet
 
     if (is_cartesian)
     {
-        if (zero_copy &&
-            (!n_coords["values/x"].dtype().is_float64() || 
-             !n_coords["values/y"].dtype().is_float64()))
-        {
-            ASCENT_INFO("Zero-copy requested, but either x or y coordinate data is not float64." <<
-                        "x type: " << n_coords["values/x"].dtype().name() << 
-                        ", y type: " << n_coords["values/y"].dtype().name() << 
-                        ". Turning zero-copy off.");
-            zero_copy = false;
-        }
-
         int x_npts = n_coords["values/x"].dtype().number_of_elements();
         int y_npts = n_coords["values/y"].dtype().number_of_elements();
         int z_npts = 0;
 
-        const float64 *x_coords_ptr;
-        Node temp_x;
-        if (n_coords["values/x"].dtype().is_float64())
-        {
-            x_coords_ptr = n_coords["values/x"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/x"].to_float64_array(temp_x);
-            x_coords_ptr = temp_x.value();
-        }
-        
-        const float64 *y_coords_ptr;
-        Node temp_y;
-        if (n_coords["values/y"].dtype().is_float64())
-        {
-            y_coords_ptr = n_coords["values/y"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/y"].to_float64_array(temp_y);
-            y_coords_ptr = temp_y.value();
-        }
+        using FloatDefaultHandle = viskores::cont::ArrayHandle<viskores::FloatDefault>;
+        FloatDefaultHandle x_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/x"], "x", zero_copy);
+        FloatDefaultHandle y_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/y"], "y", zero_copy);
+        FloatDefaultHandle z_coords_handle;
 
         int32 ndims = 2;
-        const float64 *z_coords_ptr = NULL;
-        Node temp_z;
         if(n_coords.has_path("values/z"))
         {
-            if (zero_copy && !n_coords["values/z"].dtype().is_float64())
-            {
-                ASCENT_INFO("Zero-copy requested, but z coordinate data is " <<
-                            n_coords["values/z"].dtype().name() <<
-                            " not float64. Turning zero-copy off.");
-                zero_copy = false;
-            }
             ndims = 3;
             z_npts = n_coords["values/z"].dtype().number_of_elements();
-            if (n_coords["values/z"].dtype().is_float64())
-            {
-                z_coords_ptr = n_coords["values/z"].as_float64_ptr();
-            }
-            else
-            {
-                n_coords["values/z"].to_float64_array(temp_z);
-                z_coords_ptr = temp_z.value();
-            }
-        }
-
-        viskores::cont::ArrayHandle<viskores::Float64> x_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> y_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> z_coords_handle;
-
-        if(zero_copy)
-        {
-            x_coords_handle = viskores::cont::make_ArrayHandle(x_coords_ptr, x_npts, viskores::CopyFlag::Off);
-            y_coords_handle = viskores::cont::make_ArrayHandle(y_coords_ptr, y_npts, viskores::CopyFlag::Off);
-        }
-        else
-        {
-            x_coords_handle.Allocate(x_npts);
-            y_coords_handle.Allocate(y_npts);
-
-            viskores::Float64 *x = vtkh::GetVISKORESPointer(x_coords_handle);
-            memcpy(x, x_coords_ptr, sizeof(float64) * x_npts);
-            viskores::Float64 *y = vtkh::GetVISKORESPointer(y_coords_handle);
-            memcpy(y, y_coords_ptr, sizeof(float64) * y_npts);
-        }
-
-        if(ndims == 3)
-        {
-            if(zero_copy)
-            {
-                z_coords_handle = viskores::cont::make_ArrayHandle(z_coords_ptr, z_npts, viskores::CopyFlag::Off);
-            }
-            else
-            {
-                z_coords_handle.Allocate(z_npts);
-                viskores::Float64 *z = vtkh::GetVISKORESPointer(z_coords_handle);
-                memcpy(z, z_coords_ptr, sizeof(float64) * z_npts);
-            }
+            z_coords_handle =
+                detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/z"], "z", zero_copy);
         }
         else
         {
             z_coords_handle.Allocate(1);
-            z_coords_handle.WritePortal().Set(0, 0.0);
+            z_coords_handle.WritePortal().Set(0, viskores::FloatDefault(0));
         }
 
-        static_assert(std::is_same<viskores::FloatDefault, double>::value,
-                    "Viskores needs to be configured with 'Viskores_USE_DOUBLE_PRECISION=ON'");
-        viskores::cont::ArrayHandleCartesianProduct<
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault> > coords;
-
-        coords = viskores::cont::make_ArrayHandleCartesianProduct(x_coords_handle,
-                                                            y_coords_handle,
-                                                            z_coords_handle);
+        viskores::cont::ArrayHandleCartesianProduct<FloatDefaultHandle,
+                                                    FloatDefaultHandle,
+                                                    FloatDefaultHandle> coords =
+            viskores::cont::make_ArrayHandleCartesianProduct(x_coords_handle,
+                                                             y_coords_handle,
+                                                             z_coords_handle);
 
         viskores::cont::CoordinateSystem coordinate_system(coords_name.c_str(), coords);
         result->AddCoordinateSystem(coordinate_system);
@@ -1772,78 +1789,25 @@ VTKHDataAdapter::RectilinearBlueprintToViskoresDataSet
     }
     else
     {
-        if (zero_copy &&
-            (!n_coords["values/r"].dtype().is_float64() || 
-            !n_coords["values/z"].dtype().is_float64()))
-        {
-            ASCENT_INFO("Zero-copy requested, but either r or z coordinate data is not float64." <<
-                        "r type: " << n_coords["values/r"].dtype().name() << 
-                        ", z type: " << n_coords["values/z"].dtype().name() << 
-                        ". Turning zero-copy off.");
-            zero_copy = false;
-        }
-
         int r_npts = n_coords["values/r"].dtype().number_of_elements();
         int z_npts = n_coords["values/z"].dtype().number_of_elements();
 
-        const float64 *r_coords_ptr;
-        Node temp_r;
-        if (n_coords["values/r"].dtype().is_float64())
-        {
-            r_coords_ptr = n_coords["values/r"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/r"].to_float64_array(temp_r);
-            r_coords_ptr = temp_r.value();
-        }
-        
-        const float64 *z_coords_ptr;
-        Node temp_z;
-        if (n_coords["values/z"].dtype().is_float64())
-        {
-            z_coords_ptr = n_coords["values/z"].as_float64_ptr();
-        }
-        else
-        {
-            n_coords["values/z"].to_float64_array(temp_z);
-            z_coords_ptr = temp_z.value();
-        }
-
-        viskores::cont::ArrayHandle<viskores::Float64> r_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> z_coords_handle;
-        viskores::cont::ArrayHandle<viskores::Float64> theta_coords_handle;
-
-        if(zero_copy)
-        {
-            r_coords_handle = viskores::cont::make_ArrayHandle(r_coords_ptr, r_npts, viskores::CopyFlag::Off);
-            z_coords_handle = viskores::cont::make_ArrayHandle(z_coords_ptr, z_npts, viskores::CopyFlag::Off);
-        }
-        else
-        {
-            r_coords_handle.Allocate(r_npts);
-            z_coords_handle.Allocate(z_npts);
-
-            viskores::Float64 *r = vtkh::GetVISKORESPointer(r_coords_handle);
-            memcpy(r, r_coords_ptr, sizeof(float64) * r_npts);
-            viskores::Float64 *z = vtkh::GetVISKORESPointer(z_coords_handle);
-            memcpy(z, z_coords_ptr, sizeof(float64) * z_npts);
-        }
+        using FloatDefaultHandle = viskores::cont::ArrayHandle<viskores::FloatDefault>;
+        FloatDefaultHandle r_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/r"], "r", zero_copy);
+        FloatDefaultHandle z_coords_handle =
+            detail::BlueprintCoordValuesToFloatDefaultArray(n_coords["values/z"], "z", zero_copy);
+        FloatDefaultHandle theta_coords_handle;
 
         theta_coords_handle.Allocate(1);
-        theta_coords_handle.WritePortal().Set(0, 0.0);
+        theta_coords_handle.WritePortal().Set(0, viskores::FloatDefault(0));
 
-        static_assert(std::is_same<viskores::FloatDefault, double>::value,
-                    "Viskores needs to be configured with 'Viskores_USE_DOUBLE_PRECISION=ON'");
-
-        viskores::cont::ArrayHandleCartesianProduct<
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault>,
-            viskores::cont::ArrayHandle<viskores::FloatDefault> > coords;
-
-        coords = viskores::cont::make_ArrayHandleCartesianProduct(z_coords_handle,
-                                                                  r_coords_handle,
-                                                                  theta_coords_handle);
+        viskores::cont::ArrayHandleCartesianProduct<FloatDefaultHandle,
+                                                    FloatDefaultHandle,
+                                                    FloatDefaultHandle> coords =
+            viskores::cont::make_ArrayHandleCartesianProduct(z_coords_handle,
+                                                             r_coords_handle,
+                                                             theta_coords_handle);
 
         viskores::cont::CoordinateSystem coordinate_system(coords_name.c_str(), coords);
 
@@ -3232,7 +3196,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         }
         else
         {
-            ASCENT_ERROR("Unsupported integer type for index field '" << name << "'");
+            ASCENT_ERROR("Blueprint matset '" << matset_name << "' uses unsupported type '" << src.dtype().name() << "' for '" << name << "'; Viskores material conversion requires int32 or int64");
         }
 
         dset->AddField(detail::GetField<viskores::Id>(tmp,
@@ -3303,11 +3267,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         }
         else // material-dominant
         {
-            // unsupported uni-buffer by material
-
-            ASCENT_ERROR("VTKHDataAdapter::AddMatSets(): "
-                         "material-dominant uni-buffer material set is unsupported: "
-                         << matset_name);
+            ASCENT_ERROR("Blueprint matset '" << matset_name << "' uses an unsupported material-dominant uni-buffer layout");
         }
     }
     else // multi-buffer
@@ -3317,6 +3277,23 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         conduit::blueprint::mesh::matset::to_uni_buffer_by_element(renumbered_matset, sbe_matset);
         zero_copy = false;
     }
+
+    const std::string field_prefix = MatsetFieldPrefix(matset_name);
+    const auto helper_name = [&](const std::string &component)
+    {
+        return field_prefix + component;
+    };
+
+    // Store strings as JSON bytes in a WholeDataSet field. Viskores preserves
+    // this object through topology-preserving filters without needing a native
+    // string array type.
+    Node matset_metadata;
+    matset_metadata["protocol"] = "ascent_matset";
+    matset_metadata["name"] = matset_name;
+    blueprint::mesh::matset::create_or_reuse_material_map(sbe_matset, matset_metadata["material_map"]);
+    const std::string metadata_json = matset_metadata.to_json();
+    std::vector<viskores::UInt8> metadata_bytes(metadata_json.begin(), metadata_json.end());
+    dset->AddField(viskores::cont::Field(helper_name("metadata"), viskores::cont::Field::Association::WholeDataSet, viskores::cont::make_ArrayHandle(metadata_bytes, viskores::CopyFlag::On)));
 
     // handle sizes, offsets, indices, and volume fractions
     try
@@ -3328,8 +3305,8 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         // sizes and offsets as Id-type fields
         if (sbe_matset.has_child("sizes") && sbe_matset.has_child("offsets"))
         {
-            add_index_field_as_Id(sbe_matset["sizes"], "sizes", "element", zero_copy);
-            add_index_field_as_Id(sbe_matset["offsets"], "offsets", "element", zero_copy);
+            add_index_field_as_Id(sbe_matset["sizes"], helper_name("sizes"), "element", zero_copy);
+            add_index_field_as_Id(sbe_matset["offsets"], helper_name("offsets"), "element", zero_copy);
         }
         else
         {
@@ -3340,7 +3317,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
             sizes.set(conduit::DataType::int64(neles));
             int64_array sizes_arr = sizes.value();
             sizes_arr.fill(1);
-            add_index_field_as_Id(sizes, "sizes", "element", false); // do not zero-copy
+            add_index_field_as_Id(sizes, helper_name("sizes"), "element", false); // do not zero-copy
 
             conduit::Node offsets;
             offsets.set(conduit::DataType::int64(neles));
@@ -3349,7 +3326,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
             {
                 offsets_arr[elem_id] = elem_id;
             }
-            add_index_field_as_Id(offsets, "offsets", "element", false); // do not zero-copy
+            add_index_field_as_Id(offsets, helper_name("offsets"), "element", false); // do not zero-copy
         }
 
         //
@@ -3359,9 +3336,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         // TODO handle the indices case
         if (sbe_matset.has_child("indices"))
         {
-            ASCENT_ERROR("o2mrelation indices are currently unsupported for matsets. "
-                         "These were encountered when reading matset: "
-                         << matset_name << ". Please contact an Ascent developer.");
+            ASCENT_ERROR("Blueprint matset '" << matset_name << "' uses optional o2mrelation indices, which Viskores material conversion does not support");
         }
 
         //
@@ -3370,11 +3345,11 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         const conduit::Node &n_material_ids = sbe_matset["material_ids"];
         if (has_non_positive_mat_id)
         {
-            add_index_field_as_Id(n_material_ids, "material_ids", "whole", false);
+            add_index_field_as_Id(n_material_ids, helper_name("material_ids"), "whole", false);
         }
         else
         {
-            add_index_field_as_Id(n_material_ids, "material_ids", "whole", zero_copy);
+            add_index_field_as_Id(n_material_ids, helper_name("material_ids"), "whole", zero_copy);
         }
 
         //
@@ -3388,7 +3363,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         if (vf_dtype.is_float32())
         {
             dset->AddField(detail::GetField<float32>(n_volume_fractions,
-                                                     "volume_fractions",
+                                                     helper_name("volume_fractions"),
                                                      "whole",
                                                      topo_name,
                                                      index_t(1),
@@ -3397,7 +3372,7 @@ VTKHDataAdapter::AddMatSets(const std::string &matset_name,
         else if (vf_dtype.is_float64())
         {
             dset->AddField(detail::GetField<float64>(n_volume_fractions,
-                                                     "volume_fractions",
+                                                     helper_name("volume_fractions"),
                                                      "whole",
                                                      topo_name,
                                                      index_t(1),
@@ -3910,9 +3885,9 @@ VTKHDataAdapter::ViskoresTopologyToBlueprint(conduit::Node &output,
 // helper to set conduit field values for from a vector style viskores array
 //---------------------------------------------------------------------------//
 template<typename T, int N>
-void SetFieldValuesFromViskoresUnknownArrayHandleVec(viskores::cont::UnknownArrayHandle &dyn_handle,
-                                                 bool zero_copy,
-                                                 Node &output_values)
+void SetFieldValuesFromViskoresUnknownArrayHandleVec(viskores::cont::UnknownArrayHandle &dyn_handle, 
+                                                     bool zero_copy, 
+                                                     Node &output_values)
 {
     static_assert(N > 1 && N < 4, "Vecs must be size 2 or 3");
 
@@ -3970,9 +3945,9 @@ void SetFieldValuesFromViskoresUnknownArrayHandleVec(viskores::cont::UnknownArra
 // helper to set conduit field values for from a viskores array
 //---------------------------------------------------------------------------//
 template<typename T>
-void SetFieldValuesFromViskoresUnknownArrayHandle(viskores::cont::UnknownArrayHandle &dyn_handle,
-                                              bool zero_copy,
-                                              Node &output_values)
+void SetFieldValuesFromViskoresUnknownArrayHandle(viskores::cont::UnknownArrayHandle &dyn_handle, 
+                                                  bool zero_copy, 
+                                                  Node &output_values)
 {
     viskores::cont::ArrayHandleStride<T> stride_handle;
     if(zero_copy)
@@ -3987,6 +3962,11 @@ void SetFieldValuesFromViskoresUnknownArrayHandle(viskores::cont::UnknownArrayHa
         stride_handle = dyn_handle.ExtractComponent<T>(0,viskores::CopyFlag::On);
         zero_copy = false;
       }
+    }
+    else
+    {
+      // Copy because the caller did not request external storage.
+      stride_handle = dyn_handle.ExtractComponent<T>(0,viskores::CopyFlag::On);
     }
 
     viskores::cont::ArrayHandleBasic<T> basic_array = stride_handle.GetBasicArray();
@@ -4017,7 +3997,8 @@ VTKHDataAdapter::ViskoresFieldToBlueprint(conduit::Node &output,
   //bool assoc_mesh  = viskores::cont::Field::ASSOC_WHOLE_MESH == field.GetAssociation();
   if(!assoc_points && ! assoc_cells)
   {
-     ASCENT_ERROR("Field " + name + " must be associated with cells or points\n");
+     ASCENT_INFO("Skipping Viskores non-point/cell field '" << name << "'; Blueprint fields must be associated with cells or points");
+     return;
   }
   std::string conduit_name;
 
@@ -4028,99 +4009,226 @@ VTKHDataAdapter::ViskoresFieldToBlueprint(conduit::Node &output,
   output[path + "/topology"] = topo_name;
   Node &output_values =   output[path + "/values"];
   viskores::cont::UnknownArrayHandle dyn_handle = field.GetData();
+  const viskores::IdComponent num_components = dyn_handle.GetNumberOfComponentsFlat();
 
-  //
-  // this can be literally anything. Lets do some exhaustive casting
-  //
-  if (dyn_handle.IsValueType<viskores::Vec<viskores::Float32, 3>>())
+  // RuntimeVec arrays are identified by component count and base type.
+  if (num_components == 3 && dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
-      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 3>(dyn_handle,
-          zero_copy,
-          output_values);
+      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 3>(dyn_handle, zero_copy, output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Float64, 3>>())
+  else if (num_components == 3 && dyn_handle.IsBaseComponentType<viskores::Float64>())
   {
-      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float64, 3>(dyn_handle,
-          zero_copy,
-          output_values);
+      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float64, 3>(dyn_handle, zero_copy, output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Int32, 3>>())
+  else if (num_components == 3 && dyn_handle.IsBaseComponentType<viskores::Int32>())
   {
-      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Int32, 3>(dyn_handle,
-          zero_copy,
-          output_values);
+      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Int32, 3>(dyn_handle, zero_copy, output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Float32, 2>>())
+  else if (num_components == 2 && dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
-      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 2>(dyn_handle,
-          zero_copy,
-          output_values);
+      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 2>(dyn_handle, zero_copy, output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Float64, 2>>())
+  else if (num_components == 2 && dyn_handle.IsBaseComponentType<viskores::Float64>())
   {
-      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float64, 2>(dyn_handle,
-          zero_copy,
-          output_values);
+      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float64, 2>(dyn_handle, zero_copy, output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Int32, 2>>())
+  else if (num_components == 2 && dyn_handle.IsBaseComponentType<viskores::Int32>())
   {
-      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Int32, 2>(dyn_handle,
-          zero_copy,
-          output_values);
+      SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Int32, 2>(dyn_handle, zero_copy, output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Float32>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Float32>(dyn_handle,
-                                  zero_copy,
-                                  output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Float32>(dyn_handle, zero_copy, output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Float64>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::Float64>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Float64>(dyn_handle,
-                                  zero_copy,
-                                  output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Float64>(dyn_handle, zero_copy, output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Int8>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::Int8>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int8>(dyn_handle,
-                              zero_copy,
-                              output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int8>(dyn_handle, zero_copy, output_values);
 
   }
-  else if(dyn_handle.IsValueType<viskores::Int32>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::Int32>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int32>(dyn_handle,
-                              zero_copy,
-                              output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int32>(dyn_handle, zero_copy, output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Int64>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::Int64>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int64>(dyn_handle,
-                              zero_copy,
-                              output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int64>(dyn_handle, zero_copy, output_values);
 
   }
-  else if(dyn_handle.IsValueType<viskores::UInt32>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::UInt32>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::UInt32>(dyn_handle,
-                              zero_copy,
-                              output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::UInt32>(dyn_handle, zero_copy, output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::UInt8>())
+  else if(num_components == 1 && dyn_handle.IsBaseComponentType<viskores::UInt8>())
   {
-    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::UInt8>(dyn_handle,
-                              zero_copy,
-                              output_values);
+    SetFieldValuesFromViskoresUnknownArrayHandle<viskores::UInt8>(dyn_handle, zero_copy, output_values);
   }
 
   else
   {
+    // Do not leave an invalid Blueprint field with empty values.
+    output.remove(path);
     std::stringstream msg;
     msg<<"Field type unsupported for conversion to blueprint.\n";
     field.PrintSummary(msg);
     msg<<" Skipping.";
     ASCENT_INFO(msg.str());
   }
+}
+
+bool
+VTKHDataAdapter::ViskoresMatSetToBlueprint(conduit::Node &output,
+                                           const viskores::cont::DataSet &data_set,
+                                           const std::string &topo_name,
+                                           const std::string &field_prefix)
+{
+  // Rebuild a Blueprint matset from Viskores material helper fields.
+  const char *helper_names[] = {"sizes", "offsets", "material_ids", "volume_fractions"};
+
+  for(const char *name : helper_names)
+  {
+    if(!data_set.HasField(field_prefix + name))
+    {
+      return false;
+    }
+  }
+
+  const viskores::cont::Field sizes_field = data_set.GetField(field_prefix + "sizes");
+  const viskores::cont::Field offsets_field = data_set.GetField(field_prefix + "offsets");
+  const viskores::cont::Field ids_field = data_set.GetField(field_prefix + "material_ids");
+  const viskores::cont::Field vfs_field = data_set.GetField(field_prefix + "volume_fractions");
+  if(!sizes_field.IsCellField() ||
+     !offsets_field.IsCellField() ||
+     !ids_field.IsWholeDataSetField() ||
+     !vfs_field.IsWholeDataSetField())
+  {
+    return false;
+  }
+
+  // Temporarily treat packed arrays as fields so the numeric converter can copy them.
+  auto copy_values = [&](const viskores::cont::Field &field, conduit::Node &values) -> bool
+  {
+    viskores::cont::Field cell_field(field.GetName(), viskores::cont::Field::Association::Cells, field.GetData());
+    conduit::Node converted;
+    ViskoresFieldToBlueprint(converted, cell_field, topo_name, false);
+    const std::string path = "fields/" + field.GetName() + "/values";
+    if(!converted.has_path(path))
+    {
+      return false;
+    }
+    values.set(converted[path]);
+    return true;
+  };
+
+  conduit::Node sizes, offsets, material_ids, volume_fractions;
+  if(!copy_values(sizes_field, sizes) || 
+     !copy_values(offsets_field, offsets) || 
+     !copy_values(ids_field, material_ids) || 
+     !copy_values(vfs_field, volume_fractions))
+  {
+    return false;
+  }
+
+  const index_t num_cells = static_cast<index_t>(data_set.GetCellSet().GetNumberOfCells());
+  const index_t num_packed = material_ids.dtype().number_of_elements();
+  // Reject helpers that no longer match the filtered topology.
+  if(sizes.dtype().number_of_elements() != num_cells || 
+     offsets.dtype().number_of_elements() != num_cells || 
+     volume_fractions.dtype().number_of_elements() != num_packed || 
+     (!material_ids.dtype().is_integer()) || 
+     (!sizes.dtype().is_integer()) || 
+     (!offsets.dtype().is_integer()) || 
+     (!volume_fractions.dtype().is_floating_point()))
+  {
+    return false;
+  }
+
+  conduit::Node index_sizes, index_offsets;
+  sizes.to_index_t_array(index_sizes);
+  offsets.to_index_t_array(index_offsets);
+  const index_t *sizes_ptr = index_sizes.as_index_t_ptr();
+  const index_t *offsets_ptr = index_offsets.as_index_t_ptr();
+  index_t expected_offset = 0;
+  for(index_t i = 0; i < num_cells; ++i)
+  {
+    if(sizes_ptr[i] < 0 || offsets_ptr[i] != expected_offset || offsets_ptr[i] + sizes_ptr[i] > num_packed)
+    {
+      return false;
+    }
+    expected_offset += sizes_ptr[i];
+  }
+  if(expected_offset != num_packed)
+  {
+    return false;
+  }
+
+  std::string matset_name = "matset";
+  conduit::Node metadata;
+  const std::string metadata_field_name = field_prefix + "metadata";
+  // Restore the matset name and material map from the JSON metadata field.
+  if(data_set.HasField(metadata_field_name))
+  {
+    conduit::Node metadata_values;
+    if(copy_values(data_set.GetField(metadata_field_name), metadata_values) && metadata_values.dtype().is_uint8())
+    {
+      const char *bytes = reinterpret_cast<const char *>(metadata_values.as_uint8_ptr());
+      const std::string json(bytes, metadata_values.dtype().number_of_elements());
+      try
+      {
+        conduit::Generator(json, "json").walk(metadata);
+        if(metadata.has_child("name") && metadata["name"].dtype().is_string())
+        {
+          matset_name = metadata["name"].as_string();
+          if(matset_name.empty())
+          {
+            matset_name = "matset";
+          }
+        }
+      }
+      catch(const conduit::Error &)
+      {
+        metadata.reset();
+      }
+    }
+  }
+
+  if(!metadata.has_child("protocol") ||
+     metadata["protocol"].as_string() != "ascent_matset" ||
+     !metadata.has_child("name") ||
+     MatsetFieldPrefix(metadata["name"].as_string()) != field_prefix)
+  {
+    return false;
+  }
+
+  conduit::Node &matset = output["matsets/" + matset_name];
+  matset["topology"] = topo_name;
+  if(metadata.has_child("material_map"))
+  {
+    matset["material_map"].set(metadata["material_map"]);
+  }
+  else
+  {
+    conduit::Node index_ids;
+    material_ids.to_index_t_array(index_ids);
+    const index_t *ids_ptr = index_ids.as_index_t_ptr();
+    std::set<index_t> unique_ids;
+    for(index_t i = 0; i < num_packed; ++i)
+    {
+      unique_ids.insert(ids_ptr[i]);
+    }
+    for(const index_t id : unique_ids)
+    {
+      matset["material_map/material_" + std::to_string(id)] = id;
+    }
+  }
+  matset["sizes"].move(sizes);
+  matset["offsets"].move(offsets);
+  matset["material_ids"].move(material_ids);
+  matset["volume_fractions"].move(volume_fractions);
+  return true;
 }
 
 
@@ -4281,7 +4389,29 @@ VTKHDataAdapter::ViskoresToBlueprintDataSet(const viskores::cont::DataSet *dset,
 
   if(!is_empty)
   {
+    // Each metadata object identifies one independently named matset and its
+    // private helper fields. Reconstruct all valid relations on this topology.
+    const std::string metadata_suffix = "metadata";
     const viskores::Id num_fields = dset->GetNumberOfFields();
+    for(viskores::Id i = 0; i < num_fields; ++i)
+    {
+      const viskores::cont::Field field = dset->GetField(i);
+      const std::string field_name = field.GetName();
+      if(IsMatsetField(field_name) &&
+         field.IsWholeDataSetField() &&
+         field_name.size() > metadata_suffix.size() &&
+         field_name.compare(field_name.size() - metadata_suffix.size(),
+                            metadata_suffix.size(),
+                            metadata_suffix) == 0)
+      {
+        const std::string field_prefix = field_name.substr(0, field_name.size() - metadata_suffix.size());
+        if(!ViskoresMatSetToBlueprint(node, *dset, topo_name, field_prefix))
+        {
+          ASCENT_INFO("Omitting stale or invalid material relation '" << field_name << "'");
+        }
+      }
+    }
+
     for(viskores::Id i = 0; i < num_fields; ++i)
     {
       viskores::cont::Field field = dset->GetField(i);
@@ -4290,6 +4420,10 @@ VTKHDataAdapter::ViskoresToBlueprintDataSet(const viskores::cont::DataSet *dset,
       // already captured in the blueprint coordset
       if (!dset->HasCoordinateSystem(field.GetName()))
       {
+          if(IsMatsetField(field.GetName()))
+          {
+            continue;
+          }
           ViskoresFieldToBlueprint(node, field, topo_name, zero_copy);
       }
     }

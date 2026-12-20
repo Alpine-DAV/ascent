@@ -238,7 +238,6 @@ histogram of a mesh variable that has been published by a simulation.
   add_act =actions.append()
   add_act['action'] = 'add_scenes'
   add_act['scenes'] = scenes
-  actions.append()['action'] = 'execute'
   a.execute(actions)
   a.close()
 
@@ -281,9 +280,6 @@ The extract also takes a ``blank_value`` parameter that specifies a field value 
     conduit::Node &add_extracts = actions.append();
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
-
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     //
     // Run Ascent
