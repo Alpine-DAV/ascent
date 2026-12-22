@@ -72,12 +72,18 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_multi_domain)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/unit_scalar"] = 1.234;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -167,14 +173,20 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_multi_domain_rotated)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/background_intensity"] = 12.34;
     extracts["e1/params/rover/enable_rays_mesh"] = "true";
     extracts["e1/params/camera/azimuth"] = 60.0;
     extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -265,12 +277,17 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_multi_domain_absorption
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/unit_scalar"] = 1.234;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -367,10 +384,16 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_single_domain_multiple_
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -461,10 +484,16 @@ TEST(ascent_rover, test_xray_mpi_blueprint_multiple_groups)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d_multi", "p_multi");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d_multi";
+    extracts["e1/params/rover/emission"] = "p_multi";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;

@@ -54,16 +54,27 @@ TEST(ascent_rover, test_xray_blueprint_braid)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Generate and verify test data
-    Node test_data;
-    get_braid_test_data(test_data);
+    Node test_data, verify_info;
+    blueprint::mesh::examples::braid("hexs",
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     test_data);
+    EXPECT_TRUE(blueprint::mesh::verify(test_data, verify_info));
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "yaml";
     extracts["e1/params/rover/precision"] = "double";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -77,7 +88,7 @@ TEST(ascent_rover, test_xray_blueprint_braid)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -131,18 +142,29 @@ TEST(ascent_rover, test_xray_blueprint_braid_rotated)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Generate and verify test data
-    Node test_data;
-    get_braid_test_data(test_data);
+    Node test_data, verify_info;
+    blueprint::mesh::examples::braid("hexs",
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     test_data);
+    EXPECT_TRUE(blueprint::mesh::verify(test_data, verify_info));
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/background_intensity"] = 100.0;
     extracts["e1/params/camera/azimuth"] = 45.0;
     extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -156,7 +178,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_rotated)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -211,16 +233,26 @@ TEST(ascent_rover, test_xray_blueprint_braid_absorption_only)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Generate and verify test data
-    Node test_data;
-    get_braid_test_data(test_data);
+    Node test_data, verify_info;
+    blueprint::mesh::examples::braid("hexs",
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     test_data);
+    EXPECT_TRUE(blueprint::mesh::verify(test_data, verify_info));
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/output_type"] = "yaml";
     extracts["e1/params/rover/precision"] = "double";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -234,7 +266,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_absorption_only)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -288,18 +320,28 @@ TEST(ascent_rover, test_xray_blueprint_braid_absorption_only_rotated)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Generate and verify test data
-    Node test_data;
-    get_braid_test_data(test_data);
+    Node test_data, verify_info;
+    blueprint::mesh::examples::braid("hexs",
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     test_data);
+    EXPECT_TRUE(blueprint::mesh::verify(test_data, verify_info));
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/output_type"] = "yaml";
     extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/camera/azimuth"] = 45.0;
     extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -313,7 +355,7 @@ TEST(ascent_rover, test_xray_blueprint_braid_absorption_only_rotated)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -371,12 +413,18 @@ TEST(ascent_rover, test_xray_blueprint_braid_uniform_multi_domain)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/unit_scalar"] = 1.234;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -449,14 +497,20 @@ TEST(ascent_rover, test_xray_blueprint_braid_uniform_multi_domain_rotated)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "yaml";
     extracts["e1/params/rover/background_intensity"] = 12.34f;
     extracts["e1/params/rover/enable_rays_mesh"] = "true";
     extracts["e1/params/camera/azimuth"] = 60.0;
     extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -624,11 +678,17 @@ TEST(ascent_rover, test_xray_blueprint_curv3d)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d", "p");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d";
+    extracts["e1/params/rover/emission"] = "p";
+    extracts["e1/params/rover/output_type"] = "yaml";
     extracts["e1/params/rover/precision"] = "double";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -642,7 +702,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -697,7 +757,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_rotated)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Load and verify test data
-    Node test_data;
+    Node test_data, verify_info;
     const std::string filename = "curv3d_blueprint.cycle_000048.root";
     const std::string baseline_path = 
         utils::join_file_path(std::string(ASCENT_T_DATA_DIR), filename);
@@ -706,12 +766,18 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_rotated)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d", "p", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d";
+    extracts["e1/params/rover/emission"] = "p";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/camera/azimuth"] = 45.0;
     extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -725,7 +791,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_rotated)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -780,7 +846,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_camera_params)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Load and verify test data
-    Node test_data;
+    Node test_data, verify_info;
     const std::string filename = "curv3d_blueprint.cycle_000048.root";
     const std::string baseline_path = 
         utils::join_file_path(std::string(ASCENT_T_DATA_DIR), filename);
@@ -790,7 +856,11 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_camera_params)
     // Define Ascent actions
     Node extracts;
     // TODO: Investigate why using "hdf5" here fails the diff test. Seems to be a Conduit issue?
-    get_common_extract_params(extracts, query_path, "d", "p");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d";
+    extracts["e1/params/rover/emission"] = "p";
+    extracts["e1/params/rover/output_type"] = "yaml";
     
     // These errors all originate from within rover
     // TODO: Setting anything for position (e.g. 0,0,0) throws a vector range error
@@ -810,7 +880,9 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_camera_params)
     extracts["e1/params/camera/far_plane"] = 50.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -824,7 +896,7 @@ TEST(ascent_rover, test_xray_blueprint_curv3d_camera_params)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -886,10 +958,16 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d_multi", "p_multi");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d_multi";
+    extracts["e1/params/rover/emission"] = "p_multi";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -963,10 +1041,15 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups_absorption_only)
 
     // Define Ascent actions (absorption only, no emission)
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d_multi", "");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d_multi";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -1046,10 +1129,16 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups_mismatched)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d_multi", "p_multi");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d_multi";
+    extracts["e1/params/rover/emission"] = "p_multi";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -1089,7 +1178,7 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Load and verify test data
-    Node test_data;
+    Node test_data, verify_info;
     const std::string filename = "multi_curv3d_blueprint.cycle_000048.root";
     const std::string baseline_path = 
         utils::join_file_path(std::string(ASCENT_T_DATA_DIR), filename);
@@ -1098,14 +1187,20 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d", "p");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d";
+    extracts["e1/params/rover/emission"] = "p";
+    extracts["e1/params/rover/output_type"] = "yaml";
     // TODO: Investigate why using double precision with this
     // dataset has an artifact in the intensity output
     // extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/divide_emis_by_absorb"] = "true";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -1119,7 +1214,7 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
@@ -1174,7 +1269,7 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d_rotated)
     remove_rover_test_data(query_path, query_suffix, cycle);
 
     // Load and verify test data
-    Node test_data;
+    Node test_data, verify_info;
     const std::string filename = "multi_curv3d_blueprint.cycle_000048.root";
     const std::string baseline_path = 
         utils::join_file_path(std::string(ASCENT_T_DATA_DIR), filename);
@@ -1183,12 +1278,18 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d_rotated)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d", "p", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d";
+    extracts["e1/params/rover/emission"] = "p";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/camera/azimuth"] = 45.0;
     extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
     Ascent ascent;
@@ -1202,7 +1303,7 @@ TEST(ascent_rover, test_xray_blueprint_multi_curv3d_rotated)
     ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output, verify_info;
+    Node xray_blueprint_output;
     relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
     EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 

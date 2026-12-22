@@ -27,7 +27,6 @@
 #include <conduit_relay_mpi_io_blueprint.hpp>
 #endif
 
-using namespace std;
 using namespace conduit;
 using namespace ascent;
 
@@ -264,6 +263,7 @@ render_multi_group_fields(const Node &data,
     }
 }
 
+//-----------------------------------------------------------------------------
 inline void
 get_default_baseline(Node &baseline_data,
                      const Node &params,
@@ -355,19 +355,6 @@ check_blueprint_diff(const Node &baseline_data,
     }
 
     EXPECT_FALSE(has_differences);
-}
-
-//-----------------------------------------------------------------------------
-inline void
-get_braid_test_data(Node &data)
-{
-    Node verify_info;
-    blueprint::mesh::examples::braid("hexs",
-                                     EXAMPLE_MESH_SIDE_DIM,
-                                     EXAMPLE_MESH_SIDE_DIM,
-                                     EXAMPLE_MESH_SIDE_DIM,
-                                     data);
-    EXPECT_TRUE(blueprint::mesh::verify(data, verify_info));
 }
 
 //-----------------------------------------------------------------------------
@@ -520,7 +507,6 @@ get_multi_group_curv3d_data(Node &data)
     }
 
     // Verify test data
-    Node verify_info;
 #ifdef ROVER_TEST_MPI_ENABLED
     EXPECT_TRUE(blueprint::mpi::mesh::verify(data, verify_info, COMM));
 #else
@@ -534,53 +520,14 @@ remove_rover_test_data(const std::string &path,
                        const std::string &suffix,
                        const int cycle = 0)
 {
-    const std::vector<std::string> fields {
-        "optical_depth",
-        "optical_depth_spatial",
-        "intensities",
-        "intensities_spatial"
-    };
-
     // Remove old test images
-    for (const auto& field : fields)
-    {
-        std::string image_path = path + "_" + field;
-        remove_test_image(image_path, cycle);
-    }
+    remove_test_image(path + "_optical_depth",         cycle);
+    remove_test_image(path + "_optical_depth_spatial", cycle);
+    remove_test_image(path + "_intensities",           cycle);
+    remove_test_image(path + "_intensities_spatial",   cycle);
 
     // Also remove the main output file
-    std::string output_file = path + suffix;
-    remove_test_file(output_file);
-}
-
-//-----------------------------------------------------------------------------
-inline void
-get_default_action_params(Node &actions,
-                          const Node &extracts)
-{
-    Node &add_extracts = actions.append();
-    add_extracts["action"] = "add_extracts";
-    add_extracts["extracts"] = extracts;
-}
-
-//-----------------------------------------------------------------------------
-inline void
-get_common_extract_params(Node &extracts,
-                           const std::string &query_path,
-                           const std::string &absorption,
-                           const std::string &emission,
-                           const std::string &output_type = "yaml")
-{
-    extracts["e1/type"] = "xray";
-    extracts["e1/params/rover/filename"] = query_path;
-    extracts["e1/params/rover/absorption"] = absorption;
-    if (!emission.empty())
-    {
-        // We don't support the case where emission is set to an empty string,
-        // so we only set it if it's non-empty
-        extracts["e1/params/rover/emission"] = emission;
-    }
-    extracts["e1/params/rover/output_type"] = output_type;
+    remove_test_file(path + suffix);
 }
 
 //-----------------------------------------------------------------------------
