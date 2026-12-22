@@ -40,25 +40,6 @@ constexpr int EXAMPLE_MULTI_DOMAIN_MESH_SIDE_DIM = 11;
 
 //-----------------------------------------------------------------------------
 inline void
-execute_ascent(const Node &data,
-               const Node &actions)
-{
-    Ascent ascent;
-    Node ascent_opts;
-    ascent_opts["exceptions"] = "forward";
-#ifdef ROVER_TEST_MPI_ENABLED
-    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
-#endif
-    ascent.open(ascent_opts);
-    ascent.publish(data);
-    ascent.execute(actions);
-    // TODO can we ask Ascent for the name of the file it wrote?
-    // std::cout << ascent.info().to_yaml() << std::endl;
-    ascent.close();
-}
-
-//-----------------------------------------------------------------------------
-inline void
 render_fields(const Node &data,
               const std::string &output_path,
               const int cycle = 0,
@@ -117,7 +98,18 @@ render_fields(const Node &data,
     add_plots["scenes"] = scenes;
 
     // Execute all renders in a single Ascent call for better performance
-    execute_ascent(data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+#ifdef ROVER_TEST_MPI_ENABLED
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+#endif
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
 
     // Check all generated images
     if (is_root)
@@ -240,7 +232,18 @@ render_multi_group_fields(const Node &data,
     add_scenes["scenes"] = scenes;
 
     // Execute all renders in a single Ascent call for better performance
-    execute_ascent(data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+#ifdef ROVER_TEST_MPI_ENABLED
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+#endif
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
 
     // Check all generated images
     if (is_root)
@@ -259,40 +262,6 @@ render_multi_group_fields(const Node &data,
             }
         }
     }
-}
-
-//-----------------------------------------------------------------------------
-inline void
-load_and_verify_local_data(Node &data,
-                           const std::string &data_path)
-{
-    Node verify_info;
-#ifdef ROVER_TEST_MPI_ENABLED
-    relay::mpi::io::blueprint::load_mesh(data_path, data, COMM);
-    EXPECT_TRUE(blueprint::mpi::mesh::verify(data, verify_info, COMM));
-#else
-    relay::io::blueprint::load_mesh(data_path, data);
-    EXPECT_TRUE(blueprint::mesh::verify(data, verify_info));
-#endif
-}
-
-//-----------------------------------------------------------------------------
-inline void
-load_and_verify_ascent_data(Node &baseline_data,
-                            const std::string &filename)
-{
-    Node verify_info;
-    const std::string baseline_path = utils::join_file_path(
-                                          std::string(ASCENT_T_DATA_DIR),
-                                          filename
-                                      );
-#ifdef ROVER_TEST_MPI_ENABLED
-    relay::mpi::io::blueprint::load_mesh(baseline_path, baseline_data, COMM);
-    EXPECT_TRUE(blueprint::mpi::mesh::verify(baseline_data, verify_info, COMM));
-#else
-    relay::io::blueprint::load_mesh(baseline_path, baseline_data);
-    EXPECT_TRUE(blueprint::mesh::verify(baseline_data, verify_info));
-#endif
 }
 
 inline void
@@ -386,15 +355,6 @@ check_blueprint_diff(const Node &baseline_data,
     }
 
     EXPECT_FALSE(has_differences);
-}
-
-inline void
-add_camera_rotation(Node &extracts,
-                    const double azimuth = 45.0,
-                    const double elevation = 45.0)
-{
-    extracts["e1/params/camera/azimuth"] = azimuth;
-    extracts["e1/params/camera/elevation"] = elevation;
 }
 
 //-----------------------------------------------------------------------------
@@ -505,7 +465,17 @@ get_multi_group_curv3d_data(Node &data)
 {
     // Load dataset and verify blueprint
     const std::string &filename = "multi_curv3d_blueprint.cycle_000048.root";
-    load_and_verify_ascent_data(data, filename);
+
+    Node verify_info;
+    const std::string baseline_path = 
+        utils::join_file_path(std::string(ASCENT_T_DATA_DIR), filename);
+#ifdef ROVER_TEST_MPI_ENABLED
+    relay::mpi::io::blueprint::load_mesh(baseline_path, data, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(data, verify_info, COMM));
+#else
+    relay::io::blueprint::load_mesh(baseline_path, data);
+    EXPECT_TRUE(blueprint::mesh::verify(data, verify_info));
+#endif
 
     // Build multi-group fields per domain
     for (const auto &child : data.child_names())
