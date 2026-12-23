@@ -1,4 +1,4 @@
-module load cmake/3.24.2
+module load cmake/3.29.2
 module load craype-accel-amd-gfx940
 module load rocmcc/6.4.2-magic
 
