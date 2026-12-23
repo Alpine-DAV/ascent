@@ -557,93 +557,105 @@ TEST(ascent_rover, test_xray_blueprint_braid_uniform_multi_domain_rotated)
     ASCENT_ACTIONS_DUMP(actions, query_path, msg);
 }
 
-#if 0
 //-----------------------------------------------------------------------------
 TEST(ascent_rover, test_xray_blueprint_braid_lowres)
 {
-    // the viskores runtime is currently our only rendering runtime
-    Node n;
-    ascent::about(n);
-    // only run this test if ascent was built with viskores support
-    if(is_viskores_disabled(n))
+    ASCENT_INFO("Testing lowres xray extract on conduit braid example mesh\n");
+
+    if (is_viskores_disabled())
     {
-        return;
+        return; // Returning early is equivalent to passing the test
     }
 
-    //
-    // Create an example mesh.
-    //
-    
-    Node data;
-    get_valid_test_data(data);
+    // Test names
+    const std::string query_name = "tout_rover_xray_blueprint_braid_lowres";
+    const std::string query_suffix = "_000100.cycle_000100.root";
 
-    ASCENT_INFO("Testing lowres xray_extract on conduit braid example\n");
+    // Set up paths
+    const std::string output_path = prepare_output_dir();
+    const std::string query_path = utils::join_file_path(output_path, query_name);
+    const std::string output_data_path = query_path + query_suffix;
 
-    const std::string query_output_path = prepare_output_dir();
-    const std::string query_output_file = 
-        conduit::utils::join_file_path(query_output_path, "tout_rover_xray_lowres_query");
+    // Remove old test data
+    const int cycle = 100;
+    remove_rover_test_data(query_path, query_suffix, cycle);
 
-    // remove old images before rendering
-    remove_test_image(query_output_file);
+    // Generate and verify test data
+    Node test_data, verify_info;
+    blueprint::mesh::examples::braid("hexs",
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     EXAMPLE_MESH_SIDE_DIM,
+                                     test_data);
+    EXPECT_TRUE(blueprint::mesh::verify(test_data, verify_info));
 
-    //
-    // Create the actions.
-    //
-
-    conduit::Node extracts;
+    // Define Ascent actions
+    Node extracts;
     extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
     extracts["e1/params/rover/absorption"] = "radial";
     extracts["e1/params/rover/emission"] = "radial";
-    extracts["e1/params/rover/filename"] = query_output_file;
     extracts["e1/params/rover/output_type"] = "yaml";
-
-    // Output resolution
+    extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/width"] = 11;
     extracts["e1/params/rover/height"] = 11;
 
-    // Image params
-    extracts["e1/params/image_params/min_value"] = 0.006;
-    extracts["e1/params/image_params/max_value"] = 1.000;
-    extracts["e1/params/image_params/log_scale"] = "true";
-
-    conduit::Node actions;
-    // add the pipeline
-    conduit::Node &add_extracts = actions.append();
+    Node actions;
+    Node &add_extracts = actions.append();
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    //
-    // Run Ascent
-    //
-
+    // Execute Ascent actions
     Ascent ascent;
-
     Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
     ascent.open(ascent_opts);
-    ascent.publish(data);
+    ascent.publish(test_data);
     ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
     ascent.close();
 
-    const std::string full_outfile_name = query_output_file + "100.cycle_000100.root";
+    // Load and verify output mesh
+    Node xray_blueprint_output;
+    relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
+    EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info));
 
-    Node load_mesh, verify_info;
-    conduit::relay::io::blueprint::load_mesh(full_outfile_name, load_mesh);
-    EXPECT_TRUE(conduit::blueprint::mesh::verify(load_mesh, verify_info));
+    const Node &output_domain = xray_blueprint_output["domain_000000"];
 
-    const std::string image_output_path = prepare_output_dir();
-    const std::string image_output_base =
-        conduit::utils::join_file_path(image_output_path, "tout_rover_xray_lowres_blueprint");
+    // Check that the requested low resolution made it into the blueprint mesh
+    EXPECT_EQ(output_domain["coordsets/image_coords/values/x"].dtype().number_of_elements(), 12);
+    EXPECT_EQ(output_domain["coordsets/image_coords/values/y"].dtype().number_of_elements(), 12);
+    EXPECT_EQ(output_domain["fields/optical_depth/values"].dtype().number_of_elements(), 121);
+    EXPECT_EQ(output_domain["fields/intensities/values"].dtype().number_of_elements(), 121);
 
-    const std::string image_output_image_prefix = image_output_base + "{cycle:d}";
+    // Load and verify baseline data
+    Node baseline_data;
+    get_default_baseline(baseline_data, extracts["e1/params"], cycle);
 
-    render_blueprint_result("intensities", image_output_image_prefix, load_mesh);
+    // Manually override the remaining stable fields with expected values
+    baseline_data["time"] = 3.1414999961853;
+    baseline_data["xray_view/position"] = {0.0, 0.0, 34.6410179138184};
+    baseline_data["xray_view/near_plane"] = 3.46410179138184;
+    baseline_data["xray_view/far_plane"] = 346.410186767578;
+    baseline_data["xray_data/detector_width"] = 4.00000016604152;
+    baseline_data["xray_data/detector_height"] = 4.00000016604152;
+    // baseline_data["xray_data/intensity_max"] = ??;
+    // baseline_data["xray_data/intensity_min"] = ??;
+    // baseline_data["xray_data/optical_depth_max"] = ??;
+    // baseline_data["xray_data/optical_depth_min"] = ??;
 
-    EXPECT_TRUE(check_test_image(image_output_base, 0.01f));
+    // Diff the baseline data with our new output
+    const Node &state_output = output_domain["state"];
+    check_blueprint_diff(baseline_data, state_output);
 
-    std::string msg = "Render a lowres XRay diagnostic image of an example braid mesh";
-    ASCENT_ACTIONS_DUMP(actions, image_output_base, msg);
+    // Render and verify each field
+    render_fields(xray_blueprint_output, query_path, cycle);
+
+    // Dump info
+    const std::string msg = "Rendered lowres XRay diagnostic images of an example braid mesh";
+    ASCENT_ACTIONS_DUMP(actions, query_path, msg);
 }
-#endif
 
 //-----------------------------------------------------------------------------
 TEST(ascent_rover, test_xray_blueprint_curv3d)
