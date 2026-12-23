@@ -77,6 +77,7 @@ set(vtkh_filters_sources
     Statistics.cpp
     Streamline.cpp
     Sample.cpp
+    SamplingPartition.cpp
     VectorComponent.cpp
     VectorMagnitude.cpp
     WarpXStreamline.cpp
