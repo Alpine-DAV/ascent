@@ -1,0 +1,30 @@
+diff --git a/viskores/cont/kokkos/internal/DeviceAdapterAlgorithmKokkos.cxx b/viskores/cont/kokkos/internal/DeviceAdapterAlgorithmKokkos.cxx
+--- a/viskores/cont/kokkos/internal/DeviceAdapterAlgorithmKokkos.cxx
++++ b/viskores/cont/kokkos/internal/DeviceAdapterAlgorithmKokkos.cxx
+@@ -17,6 +17,7 @@
+ //============================================================================
+ #include <viskores/cont/kokkos/internal/DeviceAdapterAlgorithmKokkos.h>
+ 
++#include <memory>
+ #include <string>
+ 
+ namespace
+@@ -28,9 +29,15 @@ using ErrorMessageView = viskores::cont::kokkos::internal::KokkosViewExec<char>;
+ 
+ ErrorMessageView GetErrorMessageViewInstance()
+ {
+-  static thread_local ErrorMessageView local(std::string("ErrorMessageViewInstance"),
+-                                             ErrorMessageMaxLength);
+-  return local;
++  static thread_local auto local = [] {
++    auto view = std::make_shared<ErrorMessageView>(std::string("ErrorMessageViewInstance"),
++                                                   ErrorMessageMaxLength);
++    // Keep the view alive if its thread exits, then release its Kokkos allocation before the
++    // execution spaces are finalized.
++    Kokkos::push_finalize_hook([view] { *view = ErrorMessageView{}; });
++    return view;
++  }();
++  return *local;
+ }
+ 
+ } // anonymous namespace

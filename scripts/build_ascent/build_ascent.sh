@@ -715,6 +715,7 @@ if [ ! -d ${viskores_src_dir} ]; then
   patch -p1 < ${script_dir}/2026_09_15_viskores_extrusion_connectivity.patch
   patch -p1 < ${script_dir}/2026_09_28_viskores_mir_fixes.patch
   patch -p1 < ${script_dir}/2026_12_1_viskores_diy_fmt_vs26_fix.patch
+  patch -p1 < ${script_dir}/2026_12_21_viskores_release_kokkos_error_buffer_before_finalize.patch
   cd ${root_dir}
 fi
 
