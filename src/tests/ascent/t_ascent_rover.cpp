@@ -1106,6 +1106,81 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups_absorption_only)
 }
 
 //-----------------------------------------------------------------------------
+TEST(ascent_rover, test_xray_blueprint_many_groups)
+{
+    ASCENT_INFO("Testing xray extract on a curv3d mesh with more than three energy groups\n");
+
+    if (is_viskores_disabled())
+    {
+        return; // Returning early is equivalent to passing the test
+    }
+
+    const int num_groups = 4;
+    const int image_width = 11;
+    const int image_height = 11;
+
+    // Test names
+    const std::string query_name = "tout_rover_xray_blueprint_many_groups";
+    const std::string query_suffix = "_000048.cycle_000048.root";
+
+    // Set up paths
+    const std::string output_path = prepare_output_dir();
+    const std::string query_path = utils::join_file_path(output_path, query_name);
+    const std::string output_data_path = query_path + query_suffix;
+
+    // Remove old test data
+    const int cycle = 48;
+    remove_rover_test_data(query_path, query_suffix, cycle);
+
+    // Generate and verify test data
+    Node test_data;
+    get_multi_group_curv3d_data(test_data, num_groups);
+
+    // Define Ascent actions
+    Node extracts;
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d_multi";
+    extracts["e1/params/rover/emission"] = "p_multi";
+    extracts["e1/params/rover/output_type"] = "yaml";
+    extracts["e1/params/rover/width"] = image_width;
+    extracts["e1/params/rover/height"] = image_height;
+
+    Node actions;
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
+
+    // Execute Ascent actions
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+    ascent.open(ascent_opts);
+    ascent.publish(test_data);
+    ascent.execute(actions);
+    ascent.close();
+
+    // Load and verify output mesh
+    Node xray_blueprint_output, verify_info;
+    relay::io::blueprint::load_mesh(output_data_path, xray_blueprint_output);
+    EXPECT_TRUE(blueprint::mesh::verify(xray_blueprint_output, verify_info))
+      << verify_info.to_yaml();
+
+    const Node &output_domain = xray_blueprint_output["domain_000000"];
+    EXPECT_EQ(output_domain["coordsets/image_coords/values/z"].dtype().number_of_elements(),
+              num_groups + 1);
+    EXPECT_EQ(output_domain["fields/optical_depth/values"].dtype().number_of_elements(),
+              image_width * image_height * num_groups);
+    ASSERT_TRUE(output_domain.has_path("fields/intensities/values"));
+    EXPECT_EQ(output_domain["fields/intensities/values"].dtype().number_of_elements(),
+              image_width * image_height * num_groups);
+
+    // Dump info
+    const std::string msg = "Wrote XRay blueprint output with more than three energy groups";
+    ASCENT_ACTIONS_DUMP(actions, query_path, msg);
+}
+
+//-----------------------------------------------------------------------------
 TEST(ascent_rover, test_xray_blueprint_multiple_groups_mismatched)
 {
     ASCENT_INFO("Testing xray extract on multi-group curv3d example mesh (mismatched number of fields)\n");

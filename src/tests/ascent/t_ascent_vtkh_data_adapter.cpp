@@ -636,6 +636,71 @@ TEST(ascent_data_adapter, strided_structured_3d_to_viskores)
     delete ds;
 }
 
+//-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, blueprint_runtime_vec_field_to_viskores)
+{
+    Node n;
+    ascent::about(n);
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    Node data, verify_info;
+    data.parse(R"yaml(
+coordsets:
+  coords:
+    type: explicit
+    values:
+      x: [0.0, 0.0, 0.0, 10.0, 10.0, 10.0]
+      y: [0.0, 1.0, 2.0, 0.0, 1.0, 2.0]
+topologies:
+  mesh:
+    type: structured
+    coordset: coords
+    elements:
+      dims:
+        i: 1
+        j: 2
+fields:
+  energy:
+    association: element
+    topology: mesh
+    values:
+      e0: [0.0, 1.0]
+      e1: [10.0, 11.0]
+      e2: [20.0, 21.0]
+      e3: [30.0, 31.0]
+)yaml", "yaml");
+    ASSERT_TRUE(conduit::blueprint::mesh::verify(data, verify_info))
+      << verify_info.to_yaml();
+
+    viskores::cont::DataSet *ds =
+      VTKHDataAdapter::BlueprintToViskoresDataSet(data, true, "mesh");
+    ASSERT_NE(ds, nullptr);
+    ASSERT_TRUE(ds->HasField("energy"));
+
+    const viskores::cont::Field &field = ds->GetField("energy");
+    EXPECT_EQ(field.GetData().GetNumberOfValues(), 2);
+    EXPECT_EQ(field.GetData().GetNumberOfComponentsFlat(), 4);
+
+    auto values =
+      field.GetData().AsArrayHandle<viskores::cont::ArrayHandleRuntimeVec<viskores::Float64>>();
+    auto portal = values.ReadPortal();
+    for(viskores::Id i = 0; i < values.GetNumberOfValues(); ++i)
+    {
+      auto value = portal.Get(i);
+      for(viskores::IdComponent c = 0; c < values.GetNumberOfComponents(); ++c)
+      {
+        EXPECT_DOUBLE_EQ(viskores::VecTraits<decltype(value)>::GetComponent(value, c),
+                         static_cast<viskores::Float64>(c * 10 + i));
+      }
+    }
+
+    delete ds;
+}
+
 
 //-----------------------------------------------------------------------------
 TEST(ascent_data_adapter, consistent_domain_ids_check)
