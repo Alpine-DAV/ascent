@@ -27,7 +27,6 @@
 #include <conduit_relay_mpi_io_blueprint.hpp>
 #endif
 
-using namespace std;
 using namespace conduit;
 using namespace ascent;
 
@@ -37,25 +36,6 @@ const MPI_Comm COMM = MPI_COMM_WORLD;
 
 constexpr int EXAMPLE_MESH_SIDE_DIM = 20;
 constexpr int EXAMPLE_MULTI_DOMAIN_MESH_SIDE_DIM = 11;
-
-//-----------------------------------------------------------------------------
-inline void
-execute_ascent(const Node &data,
-               const Node &actions)
-{
-    Ascent ascent;
-    Node ascent_opts;
-    ascent_opts["exceptions"] = "forward";
-#ifdef ROVER_TEST_MPI_ENABLED
-    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
-#endif
-    ascent.open(ascent_opts);
-    ascent.publish(data);
-    ascent.execute(actions);
-    // TODO can we ask Ascent for the name of the file it wrote?
-    // std::cout << ascent.info().to_yaml() << std::endl;
-    ascent.close();
-}
 
 //-----------------------------------------------------------------------------
 inline void
@@ -117,7 +97,18 @@ render_fields(const Node &data,
     add_plots["scenes"] = scenes;
 
     // Execute all renders in a single Ascent call for better performance
-    execute_ascent(data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+#ifdef ROVER_TEST_MPI_ENABLED
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+#endif
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
 
     // Check all generated images
     if (is_root)
@@ -240,7 +231,18 @@ render_multi_group_fields(const Node &data,
     add_scenes["scenes"] = scenes;
 
     // Execute all renders in a single Ascent call for better performance
-    execute_ascent(data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+#ifdef ROVER_TEST_MPI_ENABLED
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+#endif
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
 
     // Check all generated images
     if (is_root)
@@ -262,39 +264,6 @@ render_multi_group_fields(const Node &data,
 }
 
 //-----------------------------------------------------------------------------
-inline void
-load_and_verify_local_data(Node &data,
-                           const std::string &data_path)
-{
-    Node verify_info;
-#ifdef ROVER_TEST_MPI_ENABLED
-    relay::mpi::io::blueprint::load_mesh(data_path, data, COMM);
-    EXPECT_TRUE(blueprint::mpi::mesh::verify(data, verify_info, COMM));
-#else
-    relay::io::blueprint::load_mesh(data_path, data);
-    EXPECT_TRUE(blueprint::mesh::verify(data, verify_info));
-#endif
-}
-
-//-----------------------------------------------------------------------------
-inline void
-load_and_verify_ascent_data(Node &baseline_data,
-                            const std::string &filename)
-{
-    Node verify_info;
-    const std::string baseline_path = utils::join_file_path(
-                                          std::string(ASCENT_T_DATA_DIR),
-                                          filename
-                                      );
-#ifdef ROVER_TEST_MPI_ENABLED
-    relay::mpi::io::blueprint::load_mesh(baseline_path, baseline_data, COMM);
-    EXPECT_TRUE(blueprint::mpi::mesh::verify(baseline_data, verify_info, COMM));
-#else
-    relay::io::blueprint::load_mesh(baseline_path, baseline_data);
-    EXPECT_TRUE(blueprint::mesh::verify(baseline_data, verify_info));
-#endif
-}
-
 inline void
 get_default_baseline(Node &baseline_data,
                      const Node &params,
@@ -386,28 +355,6 @@ check_blueprint_diff(const Node &baseline_data,
     }
 
     EXPECT_FALSE(has_differences);
-}
-
-inline void
-add_camera_rotation(Node &extracts,
-                    const double azimuth = 45.0,
-                    const double elevation = 45.0)
-{
-    extracts["e1/params/camera/azimuth"] = azimuth;
-    extracts["e1/params/camera/elevation"] = elevation;
-}
-
-//-----------------------------------------------------------------------------
-inline void
-get_braid_test_data(Node &data)
-{
-    Node verify_info;
-    blueprint::mesh::examples::braid("hexs",
-                                     EXAMPLE_MESH_SIDE_DIM,
-                                     EXAMPLE_MESH_SIDE_DIM,
-                                     EXAMPLE_MESH_SIDE_DIM,
-                                     data);
-    EXPECT_TRUE(blueprint::mesh::verify(data, verify_info));
 }
 
 //-----------------------------------------------------------------------------
@@ -505,7 +452,17 @@ get_multi_group_curv3d_data(Node &data)
 {
     // Load dataset and verify blueprint
     const std::string &filename = "multi_curv3d_blueprint.cycle_000048.root";
-    load_and_verify_ascent_data(data, filename);
+
+    Node verify_info;
+    const std::string baseline_path = 
+        utils::join_file_path(std::string(ASCENT_T_DATA_DIR), filename);
+#ifdef ROVER_TEST_MPI_ENABLED
+    relay::mpi::io::blueprint::load_mesh(baseline_path, data, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(data, verify_info, COMM));
+#else
+    relay::io::blueprint::load_mesh(baseline_path, data);
+    EXPECT_TRUE(blueprint::mesh::verify(data, verify_info));
+#endif
 
     // Build multi-group fields per domain
     for (const auto &child : data.child_names())
@@ -550,7 +507,6 @@ get_multi_group_curv3d_data(Node &data)
     }
 
     // Verify test data
-    Node verify_info;
 #ifdef ROVER_TEST_MPI_ENABLED
     EXPECT_TRUE(blueprint::mpi::mesh::verify(data, verify_info, COMM));
 #else
@@ -564,53 +520,14 @@ remove_rover_test_data(const std::string &path,
                        const std::string &suffix,
                        const int cycle = 0)
 {
-    const std::vector<std::string> fields {
-        "optical_depth",
-        "optical_depth_spatial",
-        "intensities",
-        "intensities_spatial"
-    };
-
     // Remove old test images
-    for (const auto& field : fields)
-    {
-        std::string image_path = path + "_" + field;
-        remove_test_image(image_path, cycle);
-    }
+    remove_test_image(path + "_optical_depth",         cycle);
+    remove_test_image(path + "_optical_depth_spatial", cycle);
+    remove_test_image(path + "_intensities",           cycle);
+    remove_test_image(path + "_intensities_spatial",   cycle);
 
     // Also remove the main output file
-    std::string output_file = path + suffix;
-    remove_test_file(output_file);
-}
-
-//-----------------------------------------------------------------------------
-inline void
-get_default_action_params(Node &actions,
-                          const Node &extracts)
-{
-    Node &add_extracts = actions.append();
-    add_extracts["action"] = "add_extracts";
-    add_extracts["extracts"] = extracts;
-}
-
-//-----------------------------------------------------------------------------
-inline void
-get_common_extract_params(Node &extracts,
-                           const std::string &query_path,
-                           const std::string &absorption,
-                           const std::string &emission,
-                           const std::string &output_type = "yaml")
-{
-    extracts["e1/type"] = "xray";
-    extracts["e1/params/rover/filename"] = query_path;
-    extracts["e1/params/rover/absorption"] = absorption;
-    if (!emission.empty())
-    {
-        // We don't support the case where emission is set to an empty string,
-        // so we only set it if it's non-empty
-        extracts["e1/params/rover/emission"] = emission;
-    }
-    extracts["e1/params/rover/output_type"] = output_type;
+    remove_test_file(path + suffix);
 }
 
 //-----------------------------------------------------------------------------

@@ -22,7 +22,6 @@
 
 #include "rover_test_utils.hpp"
 
-using namespace std;
 using namespace conduit;
 using namespace ascent;
 
@@ -72,19 +71,35 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_multi_domain)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/unit_scalar"] = 1.234;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
-    execute_ascent(test_data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+    ascent.open(ascent_opts);
+    ascent.publish(test_data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
     
     // Load and verify output mesh
-    Node xray_blueprint_output;
-    load_and_verify_local_data(xray_blueprint_output, output_data_path);
+    Node xray_blueprint_output, verify_info;
+    relay::mpi::io::blueprint::load_mesh(output_data_path, xray_blueprint_output, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(xray_blueprint_output, verify_info, COMM));
 
     // Rover's output is only single-domain, so we only use rank 0 to verify the output
     if (is_root)
@@ -157,21 +172,37 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_multi_domain_rotated)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/background_intensity"] = 12.34;
     extracts["e1/params/rover/enable_rays_mesh"] = "true";
-    const double azimuth = 60.0;
-    add_camera_rotation(extracts, azimuth);
+    extracts["e1/params/camera/azimuth"] = 60.0;
+    extracts["e1/params/camera/elevation"] = 45.0;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
-    execute_ascent(test_data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+    ascent.open(ascent_opts);
+    ascent.publish(test_data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
     
     // Load and verify output mesh
-    Node xray_blueprint_output;
-    load_and_verify_local_data(xray_blueprint_output, output_data_path);
+    Node xray_blueprint_output, verify_info;
+    relay::mpi::io::blueprint::load_mesh(output_data_path, xray_blueprint_output, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(xray_blueprint_output, verify_info, COMM));
 
     // Rover's output is only single-domain, so we only use rank 0 to verify the output
     if (is_root)
@@ -245,19 +276,34 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_multi_domain_absorption
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "", "json");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/output_type"] = "json";
     extracts["e1/params/rover/precision"] = "double";
     extracts["e1/params/rover/unit_scalar"] = 1.234;
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
-    execute_ascent(test_data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+    ascent.open(ascent_opts);
+    ascent.publish(test_data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
     
     // Load and verify output mesh
-    Node xray_blueprint_output;
-    load_and_verify_local_data(xray_blueprint_output, output_data_path);
+    Node xray_blueprint_output, verify_info;
+    relay::mpi::io::blueprint::load_mesh(output_data_path, xray_blueprint_output, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(xray_blueprint_output, verify_info, COMM));
 
     // Rover's output is only single-domain, so we only use rank 0 to verify the output
     if (is_root)
@@ -337,17 +383,33 @@ TEST(ascent_rover, test_xray_mpi_blueprint_braid_uniform_single_domain_multiple_
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "radial", "radial");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "radial";
+    extracts["e1/params/rover/emission"] = "radial";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
-    execute_ascent(test_data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+    ascent.open(ascent_opts);
+    ascent.publish(test_data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
     
     // Load and verify output mesh
-    Node xray_blueprint_output;
-    load_and_verify_local_data(xray_blueprint_output, output_data_path);
+    Node xray_blueprint_output, verify_info;
+    relay::mpi::io::blueprint::load_mesh(output_data_path, xray_blueprint_output, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(xray_blueprint_output, verify_info, COMM));
 
     // Rover's output is only single-domain, so we only use rank 0 to verify the output
     if (is_root)
@@ -421,17 +483,33 @@ TEST(ascent_rover, test_xray_mpi_blueprint_multiple_groups)
 
     // Define Ascent actions
     Node extracts;
-    get_common_extract_params(extracts, query_path, "d_multi", "p_multi");
+    extracts["e1/type"] = "xray";
+    extracts["e1/params/rover/filename"] = query_path;
+    extracts["e1/params/rover/absorption"] = "d_multi";
+    extracts["e1/params/rover/emission"] = "p_multi";
+    extracts["e1/params/rover/output_type"] = "yaml";
 
     Node actions;
-    get_default_action_params(actions, extracts);
+    Node &add_extracts = actions.append();
+    add_extracts["action"] = "add_extracts";
+    add_extracts["extracts"] = extracts;
 
     // Execute Ascent actions
-    execute_ascent(test_data, actions);
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+    ascent.open(ascent_opts);
+    ascent.publish(test_data);
+    ascent.execute(actions);
+    // TODO can we ask Ascent for the name of the file it wrote?
+    // std::cout << ascent.info().to_yaml() << std::endl;
+    ascent.close();
 
     // Load and verify output mesh
-    Node xray_blueprint_output;
-    load_and_verify_local_data(xray_blueprint_output, output_data_path);
+    Node xray_blueprint_output, verify_info;
+    relay::mpi::io::blueprint::load_mesh(output_data_path, xray_blueprint_output, COMM);
+    EXPECT_TRUE(blueprint::mpi::mesh::verify(xray_blueprint_output, verify_info, COMM));
 
     // Rover's output is only single-domain, so we only use rank 0 to verify the output
     if (is_root)
