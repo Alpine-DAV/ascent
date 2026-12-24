@@ -448,7 +448,8 @@ get_mpi_braid_multi_domain_test_data(Node &data,
 
 //-----------------------------------------------------------------------------
 inline void
-get_multi_group_curv3d_data(Node &data)
+get_multi_group_curv3d_data(Node &data,
+                            const int num_groups = 3)
 {
     // Load dataset and verify blueprint
     const std::string &filename = "multi_curv3d_blueprint.cycle_000048.root";
@@ -469,34 +470,31 @@ get_multi_group_curv3d_data(Node &data)
     {
         int64 num_elements = data[child]["fields/d/values"].dtype().number_of_elements();
 
-        // Allocate new arrays
-        data[child]["fields/d_multi/values/d0"].set(DataType::float32(num_elements));
-        data[child]["fields/d_multi/values/d1"].set(DataType::float32(num_elements));
-        data[child]["fields/d_multi/values/d2"].set(DataType::float32(num_elements));
-        data[child]["fields/p_multi/values/p0"].set(DataType::float32(num_elements));
-        data[child]["fields/p_multi/values/p1"].set(DataType::float32(num_elements));
-        data[child]["fields/p_multi/values/p2"].set(DataType::float32(num_elements));
-
-        // Get array accessors
         float32_array d_vals  = data[child]["fields/d/values"].value();
         float32_array p_vals  = data[child]["fields/p/values"].value();
-        float32_array d0_vals = data[child]["fields/d_multi/values/d0"].value();
-        float32_array d1_vals = data[child]["fields/d_multi/values/d1"].value();
-        float32_array d2_vals = data[child]["fields/d_multi/values/d2"].value();
-        float32_array p0_vals = data[child]["fields/p_multi/values/p0"].value();
-        float32_array p1_vals = data[child]["fields/p_multi/values/p1"].value();
-        float32_array p2_vals = data[child]["fields/p_multi/values/p2"].value();
 
-        // Create additional fields by scaling existing ones
-        for (int i = 0; i < num_elements; i++)
+        for (int group = 0; group < num_groups; group++)
         {
-            d0_vals[i] = d_vals[i];
-            d1_vals[i] = d_vals[i] * 6.0f;
-            d2_vals[i] = d_vals[i] * 3.0f;
+            const float32 scale = (group == 0) ? 1.0f :
+                                  (group == 1) ? 6.0f :
+                                  (group == 2) ? 3.0f :
+                                                 static_cast<float32>(group + 1);
+            const std::string d_name = "d" + std::to_string(group);
+            const std::string p_name = "p" + std::to_string(group);
 
-            p0_vals[i] = p_vals[i];
-            p1_vals[i] = p_vals[i] * 6.0f;
-            p2_vals[i] = p_vals[i] * 3.0f;
+            data[child]["fields/d_multi/values/" + d_name].set(DataType::float32(num_elements));
+            data[child]["fields/p_multi/values/" + p_name].set(DataType::float32(num_elements));
+
+            float32_array d_group_vals =
+              data[child]["fields/d_multi/values/" + d_name].value();
+            float32_array p_group_vals =
+              data[child]["fields/p_multi/values/" + p_name].value();
+
+            for (int i = 0; i < num_elements; i++)
+            {
+                d_group_vals[i] = d_vals[i] * scale;
+                p_group_vals[i] = p_vals[i] * scale;
+            }
         }
 
         // Set topology and association for new fields

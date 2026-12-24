@@ -1325,35 +1325,112 @@ void ConnectivityTracer::IntegrateCells(viskores::rendering::raytracing::Ray<Flo
   timer.Start();
 
   viskores::cont::ArrayHandle<FloatType> optical_depth = rays.GetBuffer("optical_depths").Buffer;
+  const viskores::cont::UnknownArrayHandle absorption_data = ScalarField.GetData();
 
   if (HasEmission)
   {
     viskores::cont::ArrayHandle<FloatType> absorption = rays.Buffers.at(0).Buffer;
     viskores::cont::ArrayHandle<FloatType> emission = rays.GetBuffer("emission").Buffer;
+    const viskores::cont::UnknownArrayHandle emission_data = EmissionField.GetData();
     viskores::worklet::DispatcherMapField<IntegrateEmission> dispatcher(IntegrateEmission(NumEnergyGroups,
                                                                                           UnitScalar,
                                                                                           DivideEmisByAbsorb));
-    dispatcher.Invoke(rays.Status,
-                      *(tracker.EnterDist),
-                      *(tracker.ExitDist),
-                      rays.Distance,
-                      ScalarField.GetData(),
-                      EmissionField.GetData(),
-                      absorption,
-                      emission,
-                      optical_depth,
-                      rays.HitIdx);
+
+    auto invoke_with_absorption = [&](const auto &absorption_values)
+    {
+      if(emission_data.IsBaseComponentType<viskores::Float32>())
+      {
+        auto emission_values = emission_data.ExtractArrayFromComponents<viskores::Float32>();
+        dispatcher.Invoke(rays.Status,
+                          *(tracker.EnterDist),
+                          *(tracker.ExitDist),
+                          rays.Distance,
+                          absorption_values,
+                          emission_values,
+                          absorption,
+                          emission,
+                          optical_depth,
+                          rays.HitIdx);
+      }
+      else if(emission_data.IsBaseComponentType<viskores::Float64>())
+      {
+        auto emission_values = emission_data.ExtractArrayFromComponents<viskores::Float64>();
+        dispatcher.Invoke(rays.Status,
+                          *(tracker.EnterDist),
+                          *(tracker.ExitDist),
+                          rays.Distance,
+                          absorption_values,
+                          emission_values,
+                          absorption,
+                          emission,
+                          optical_depth,
+                          rays.HitIdx);
+      }
+      else
+      {
+        dispatcher.Invoke(rays.Status,
+                          *(tracker.EnterDist),
+                          *(tracker.ExitDist),
+                          rays.Distance,
+                          absorption_values,
+                          emission_data,
+                          absorption,
+                          emission,
+                          optical_depth,
+                          rays.HitIdx);
+      }
+    };
+
+    if(absorption_data.IsBaseComponentType<viskores::Float32>())
+    {
+      auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float32>();
+      invoke_with_absorption(absorption_values);
+    }
+    else if(absorption_data.IsBaseComponentType<viskores::Float64>())
+    {
+      auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float64>();
+      invoke_with_absorption(absorption_values);
+    }
+    else
+    {
+      invoke_with_absorption(absorption_data);
+    }
   }
   else
   {
     viskores::worklet::DispatcherMapField<Integrate> dispatcher(Integrate(NumEnergyGroups, UnitScalar));
-    dispatcher.Invoke(rays.Status,
-                      *(tracker.EnterDist),
-                      *(tracker.ExitDist),
-                      rays.Distance,
-                      ScalarField.GetData(),
-                      optical_depth,
-                      rays.HitIdx);
+    if(absorption_data.IsBaseComponentType<viskores::Float32>())
+    {
+      auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float32>();
+      dispatcher.Invoke(rays.Status,
+                        *(tracker.EnterDist),
+                        *(tracker.ExitDist),
+                        rays.Distance,
+                        absorption_values,
+                        optical_depth,
+                        rays.HitIdx);
+    }
+    else if(absorption_data.IsBaseComponentType<viskores::Float64>())
+    {
+      auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float64>();
+      dispatcher.Invoke(rays.Status,
+                        *(tracker.EnterDist),
+                        *(tracker.ExitDist),
+                        rays.Distance,
+                        absorption_values,
+                        optical_depth,
+                        rays.HitIdx);
+    }
+    else
+    {
+      dispatcher.Invoke(rays.Status,
+                        *(tracker.EnterDist),
+                        *(tracker.ExitDist),
+                        rays.Distance,
+                        absorption_data,
+                        optical_depth,
+                        rays.HitIdx);
+    }
   }
 
   IntegrateTime += timer.GetElapsedTime();
