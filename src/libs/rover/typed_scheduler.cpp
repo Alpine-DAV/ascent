@@ -361,6 +361,7 @@ TypedScheduler<FloatType>::trace_rays()
   }
 
   set_global_range_and_bounds();
+  const int num_energy_groups = get_global_num_energy_groups();
 
   viskoresTimer trace_timer;
   trace_timer.Start();
@@ -433,7 +434,6 @@ TypedScheduler<FloatType>::trace_rays()
   timer.Start();
   time = trace_timer.GetElapsedTime();
   ROVER_DATA_ADD("total_trace", time);
-  int num_energy_groups = get_global_num_energy_groups();
 
   viskoresTimer t1;
   t1.Start();
