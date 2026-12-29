@@ -1,5 +1,6 @@
 
 #include <vtkh/filters/Sample.hpp>
+#include <vtkh/filters/SamplingPartition.hpp>
 #include <vtkh/Error.hpp>
 #include <vtkh/viskores_filters/viskoresProbe.hpp>
 #include <vtkh/utils/viskores_array_utils.hpp>
@@ -17,9 +18,12 @@
 
 #include <viskores/cont/Algorithm.h>
 #include <viskores/worklet/WorkletMapField.h>
+#include <viskores/worklet/WorkletMapTopology.h>
 #include <viskores/worklet/DispatcherMapField.h>
+#include <viskores/worklet/DispatcherMapTopology.h>
 
 #include <cmath>
+#include <algorithm>
 
 /*
 reminder:
@@ -49,8 +53,69 @@ namespace vtkh
 //---------------------------------------------------------------------------//
 namespace detail
 {
+class CellBoundsCenter : public viskores::worklet::WorkletVisitCellsWithPoints
+{
+public:
+  using ControlSignature = void(CellSetIn, FieldInPoint, FieldOut);
+  using ExecutionSignature = void(_2, _3);
+
+  template <typename InputPointField>
+  VISKORES_EXEC void operator()(const InputPointField &points,
+                                SamplingPoint &center) const
+  {
+    SamplingPoint mins(points[0]);
+    SamplingPoint maxs(points[0]);
+    for(viskores::IdComponent i = 1; i < points.GetNumberOfComponents(); ++i)
+    {
+      for(viskores::IdComponent axis = 0; axis < 3; ++axis)
+      {
+        const viskores::Float64 value = points[i][axis];
+        mins[axis] = viskores::Min(mins[axis], value);
+        maxs[axis] = viskores::Max(maxs[axis], value);
+      }
+    }
+    center = (mins + maxs) / 2.;
+  }
+};
+
+std::vector<SamplingPoint>
+CellCenters(DataSet &data_set)
+{
+  std::vector<SamplingPoint> result;
+  const int num_domains = data_set.GetNumberOfDomains();
+  for(int i = 0; i < num_domains; ++i)
+  {
+    viskores::Id domain_id;
+    viskores::cont::DataSet domain;
+    data_set.GetDomain(i, domain, domain_id);
+
+    viskores::cont::ArrayHandle<SamplingPoint> centers;
+    auto coordinates = domain.GetCoordinateSystem().GetDataAsMultiplexer();
+    viskores::worklet::DispatcherMapTopology<CellBoundsCenter>().Invoke(domain.GetCellSet(), coordinates, centers);
+ 
+
+    auto portal = centers.ReadPortal();
+    for(viskores::Id j = 0; j < centers.GetNumberOfValues(); ++j)
+      result.push_back(portal.Get(j));
+  }
+  return result;
+}
+
+bool
+ListsIntersect(const std::vector<int> &left, const std::vector<int> &right)
+{
+  for(const int left_value : left)
+    if(std::find(right.begin(), right.end(), left_value) != right.end())
+      return true;
+  return false;
+}
+
 viskores::cont::Field 
-MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, viskores::cont::Field::Association assoc, viskores::Float64 val)
+MakeEmptyField(std::string field_name,
+               viskores::Id field_id,
+               int num_values,
+               viskores::cont::Field::Association assoc,
+               viskores::Float64 val)
 {
   if(field_id == 0)
   {
@@ -66,8 +131,8 @@ MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, v
     std::vector<float> v_empty(num_values, (float) val);
     Scalar_f32_hnd ah_empty = viskores::cont::make_ArrayHandle(v_empty.data(),num_values,viskores::CopyFlag::On);
     viskores::cont::Field f_empty(field_name,
-                              assoc,
-                              ah_empty);
+                                  assoc,
+                                  ah_empty);
     return f_empty;
   }
   else if(field_id == 2)
@@ -75,8 +140,8 @@ MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, v
     std::vector<double> v_empty(num_values, (double) val);
     Scalar_f64_hnd ah_empty = viskores::cont::make_ArrayHandle(v_empty.data(),num_values,viskores::CopyFlag::On);
     viskores::cont::Field f_empty(field_name,
-                              assoc,
-                              ah_empty);
+                                  assoc,
+                                  ah_empty);
     return f_empty;
   }
   else if(field_id == 3)
@@ -90,8 +155,8 @@ MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, v
       ah_empty.WritePortal().Set(i,empty_vec);
     }
     viskores::cont::Field f_empty(field_name,
-                              assoc,
-                              ah_empty);
+                                  assoc,
+                                  ah_empty);
     return f_empty;
   }
   else if(field_id == 4)
@@ -103,8 +168,8 @@ MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, v
       ah_empty.WritePortal().Set(i,empty_vec);
     }
     viskores::cont::Field f_empty(field_name,
-                              assoc,
-                              ah_empty);
+                                  assoc,
+                                  ah_empty);
     return f_empty;
   }
   else if(field_id == 5)
@@ -116,8 +181,8 @@ MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, v
       ah_empty.WritePortal().Set(i,empty_vec);
     }
     viskores::cont::Field f_empty(field_name,
-                              assoc,
-                              ah_empty);
+                                  assoc,
+                                  ah_empty);
     return f_empty;
   }
   else if(field_id == 6)
@@ -129,8 +194,8 @@ MakeEmptyField(std::string field_name , viskores::Id field_id, int num_values, v
       ah_empty.WritePortal().Set(i,empty_vec);
     }
     viskores::cont::Field f_empty(field_name,
-                              assoc,
-                              ah_empty);
+                                  assoc,
+                                  ah_empty);
     return f_empty;
   }
   viskores::cont::Field field;
@@ -147,6 +212,7 @@ class GlobalReduceField
   const int                     m_num_points;
   const viskores::Id            m_field_id;
   viskores::cont::DataSet       &m_result;
+  MPI_Comm                      m_mpi_comm;
 
 public:
   //-------------------------------------------------------------------------//
@@ -155,13 +221,15 @@ public:
                     const viskores::Float64 invalid_value,
                     const int num_points,
                     const viskores::Id field_id,
-                    viskores::cont::DataSet &result)
+                    viskores::cont::DataSet &result,
+                    MPI_Comm mpi_comm)
     : m_dataset(dataset),
       m_field(field),
       m_num_points(num_points),
       m_field_id(field_id),
       m_invalid_value(invalid_value),
-      m_result(result)
+      m_result(result),
+      m_mpi_comm(mpi_comm)
   {}
 
   //-------------------------------------------------------------------------//
@@ -173,7 +241,7 @@ public:
   Reduce()
   {
     m_result.CopyStructure(m_dataset);
-    ReduceField r_field(m_field, m_dataset, m_invalid_value, m_num_points, m_field_id, m_result);
+    ReduceField r_field(m_field, m_dataset, m_invalid_value, m_num_points, m_field_id, m_result, m_mpi_comm);
     r_field.reduce();
     return;
   }
@@ -187,6 +255,7 @@ public:
     const int m_num_points;
     const viskores::Id m_field_id;
     viskores::cont::DataSet &m_result;
+    MPI_Comm m_mpi_comm;
   
     //-----------------------------------------------------------------------//
     ReduceField(const std::string field_name,
@@ -194,21 +263,22 @@ public:
                 const viskores::Float64 invalid_value,
                 const int num_points, 
                 const viskores::Id field_id, 
-                viskores::cont::DataSet &result)
+                viskores::cont::DataSet &result,
+                MPI_Comm mpi_comm)
       : m_field_name(field_name),
         m_data_set(data_set),
         m_invalid_value(invalid_value),
         m_num_points(num_points),
         m_field_id(field_id),
-        m_result(result)
+        m_result(result),
+        m_mpi_comm(mpi_comm)
     {}
 
     //-----------------------------------------------------------------------//
     void
     reduce()
     {
-      MPI_Comm mpi_comm = MPI_Comm_f2c(vtkh::GetMPICommHandle());
-      viskores::cont::EnvironmentTracker::SetCommunicator(viskoresdiy::mpi::communicator(viskoresdiy::mpi::make_DIY_MPI_Comm(mpi_comm)));
+      MPI_Comm mpi_comm = m_mpi_comm;
       int par_rank;
       int par_size;
       MPI_Comm_rank(mpi_comm, &par_rank);
@@ -906,6 +976,118 @@ Sample::DoExecute()
   std::vector<viskores::Id> domain_ids = this->m_input->GetDomainIds(); 
   const int num_domains = domain_ids.size();
 
+#ifdef VTKH_PARALLEL
+  bool participates = true;
+  MPI_Comm sample_comm = mpi_comm;
+  int sample_rank = par_rank;
+
+  // A uniform target is known on every rank. Build the same VisIt CMFE
+  // spatial partition everywhere, then retain only ranks whose current donor
+  // bounds share a partition leaf with the target. This is conservative: a
+  // false-positive rank may remain, but a rank that can contribute is never
+  // removed before donor relocation is implemented at a future date.
+  if(!m_is_topology && !m_is_points && par_size > 1)
+  {
+    std::vector<detail::SamplingPoint> desired_points;
+    std::vector<detail::SamplingRectilinearGrid> desired_rgrids;
+    if(par_rank == 0)
+    {
+      detail::SamplingRectilinearGrid grid;
+      const int nx = std::max(1, static_cast<int>(m_dims[0]));
+      const int ny = std::max(1, static_cast<int>(m_dims[1]));
+      const int nz = std::max(1, static_cast<int>(m_dims[2]));
+      grid.x.resize(nx);
+      grid.y.resize(ny);
+      grid.z.resize(nz);
+      for(int i = 0; i < nx; ++i)
+        grid.x[i] = m_origin[0] + i * m_spacing[0];
+      for(int i = 0; i < ny; ++i)
+        grid.y[i] = m_origin[1] + i * m_spacing[1];
+      for(int i = 0; i < nz; ++i)
+        grid.z[i] = m_origin[2] + i * m_spacing[2];
+      desired_rgrids.push_back(grid);
+    }
+
+    std::vector<detail::SamplingPoint> cell_centers = detail::CellCenters(*m_input);
+    viskores::Bounds donor_bounds = m_input->GetGlobalBounds();
+
+    double target_bounds[6];
+    for(int axis = 0; axis < 3; ++axis)
+    {
+      const int count = std::max(1, static_cast<int>(m_dims[axis]));
+      const double end = m_origin[axis] + (count - 1) * m_spacing[axis];
+      target_bounds[2 * axis] = std::min(m_origin[axis], end);
+      target_bounds[2 * axis + 1] = std::max(m_origin[axis], end);
+    }
+
+    double partition_bounds[6] = {
+      std::min(donor_bounds.X.Min, target_bounds[0]),
+      std::max(donor_bounds.X.Max, target_bounds[1]),
+      std::min(donor_bounds.Y.Min, target_bounds[2]),
+      std::max(donor_bounds.Y.Max, target_bounds[3]),
+      std::min(donor_bounds.Z.Min, target_bounds[4]),
+      std::max(donor_bounds.Z.Max, target_bounds[5])
+    };
+
+    detail::SpatialPartition uniform_grid_partition;
+    uniform_grid_partition.CreatePartition(desired_points,
+                                           desired_rgrids,
+                                           cell_centers,
+                                           partition_bounds);
+
+    std::vector<int> target_partitions;
+    uniform_grid_partition.GetProcessorList(target_bounds, target_partitions);
+    std::vector<int> donor_partitions;
+    if(num_domains > 0)
+    {
+      viskores::Bounds local_bounds = m_input->GetBounds();
+      double local_bounds_array[6] = { local_bounds.X.Min, local_bounds.X.Max,
+                                       local_bounds.Y.Min, local_bounds.Y.Max,
+                                       local_bounds.Z.Min, local_bounds.Z.Max };
+      uniform_grid_partition.GetProcessorList(local_bounds_array, donor_partitions);
+    }
+    participates = detail::ListsIntersect(target_partitions, donor_partitions);
+
+    int local_participates = participates ? 1 : 0;
+    int global_participates = 0;
+    MPI_Allreduce(&local_participates,
+                  &global_participates,
+                  1,
+                  MPI_INT,
+                  MPI_SUM,
+                  mpi_comm);
+
+    // Preserve the existing invalid-valued result when the target does not
+    // intersect any donor partition by selecting one rank that has a domain.
+    if(global_participates == 0)
+    {
+      int candidate = num_domains > 0 ? par_rank : par_size;
+      int first_candidate = par_size;
+      MPI_Allreduce(&candidate,
+                    &first_candidate,
+                    1,
+                    MPI_INT,
+                    MPI_MIN,
+                    mpi_comm);
+      participates = (par_rank == first_candidate);
+    }
+
+    MPI_Comm_split(mpi_comm,
+                   participates ? 1 : MPI_UNDEFINED,
+                   par_rank,
+                   &sample_comm);
+    if(participates)
+      MPI_Comm_rank(sample_comm, &sample_rank);
+  }
+
+  std::vector<viskores::Id> field_ids;
+  for(const auto &field_name : m_fields)
+  {
+    bool valid_field;
+    field_ids.push_back(this->m_input->GetFieldType(field_name, valid_field));
+  }
+#endif
+
 #if _DEBUG 
 #ifdef VTKH_PARALLEL
   std::cerr << "par rank " << par_rank << " num domains: " << num_domains << std::endl;
@@ -988,6 +1170,10 @@ Sample::DoExecute()
 
   std::vector<viskores::cont::DataSet> local_results;
   std::vector<viskores::Id> local_result_domain_ids;
+#ifdef VTKH_PARALLEL
+  if(participates)
+  {
+#endif
   if(m_is_topology)
   {
     const int num_topology_domains = static_cast<int>(m_topology_domains.size());
@@ -1002,6 +1188,9 @@ Sample::DoExecute()
     local_results.push_back(sample_domain(nullptr));
     local_result_domain_ids.push_back(0);
   }
+#ifdef VTKH_PARALLEL
+  }
+#endif
 
 #if _DEBUG 
   for(size_t i = 0; i < local_results.size(); ++i)
@@ -1014,54 +1203,55 @@ Sample::DoExecute()
 
 
 #ifdef VTKH_PARALLEL
-  if(m_is_topology)
+  if(participates && m_is_topology)
   {
     for(size_t i = 0; i < local_results.size(); ++i)
     {
       viskores::cont::DataSet reduced_output;
       reduced_output.CopyStructure(local_results[i]);
 
-      for(const auto &field_name : m_fields)
+      for(size_t field_index = 0; field_index < m_fields.size(); ++field_index)
       {
+        const auto &field_name = m_fields[field_index];
         viskores::cont::DataSet reduced;
-        bool valid_field;
-        viskores::Id field_id = this->m_input->GetFieldType(field_name, valid_field);
+        viskores::Id field_id = field_ids[field_index];
         const int num_values = static_cast<int>(local_results[i].GetField(field_name).GetData().GetNumberOfValues());
         vtkh::detail::GlobalReduceField g_reducefield(local_results[i],
                                                        field_name,
                                                        m_invalid_value,
                                                        num_values,
                                                        field_id,
-                                                       reduced);
+                                                       reduced,
+                                                       sample_comm);
         g_reducefield.Reduce();
         viskores::cont::Field reduced_field = reduced.GetField(field_name);
         reduced_output.AddField(reduced_field);
       }
 
-      if(par_rank == 0)
+      if(sample_rank == 0)
       {
         this->m_output->AddDomain(reduced_output, local_result_domain_ids[i]);
       }
     }
   }
-  else
+  else if(participates)
   {
     //take uniform sampled grid and reduce to root process
     viskores::cont::DataSet reduced_output;
     reduced_output.CopyStructure(local_results[0]);
   
-    for(const auto &field_name : m_fields)
+    for(size_t field_index = 0; field_index < m_fields.size(); ++field_index)
     {
+      const auto &field_name = m_fields[field_index];
       viskores::cont::DataSet reduced;
-      bool valid_field;
-      viskores::Id field_id = this->m_input->GetFieldType(field_name, valid_field);
-      vtkh::detail::GlobalReduceField g_reducefield(local_results[0], field_name, m_invalid_value, m_num_samples, field_id, reduced);
+      viskores::Id field_id = field_ids[field_index];
+      vtkh::detail::GlobalReduceField g_reducefield(local_results[0], field_name, m_invalid_value, m_num_samples, field_id, reduced, sample_comm);
       g_reducefield.Reduce();
       viskores::cont::Field reduced_field = reduced.GetField(field_name);
       reduced_output.AddField(reduced_field);
     }
   
-    if(par_rank == 0)
+    if(sample_rank == 0)
     {
       this->m_output->AddDomain(reduced_output, 0);
     }
@@ -1079,6 +1269,8 @@ Sample::DoExecute()
     }
     std::cerr <<" PAR RANK " << par_rank << " at the very end" << std::endl;
 #endif //end _DEBUG
+  if(sample_comm != mpi_comm && sample_comm != MPI_COMM_NULL)
+    MPI_Comm_free(&sample_comm);
 #else //serial
   for(size_t i = 0; i < local_results.size(); ++i)
   {
