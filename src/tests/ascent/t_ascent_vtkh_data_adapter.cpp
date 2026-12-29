@@ -26,6 +26,7 @@
 #include <vector>
 
 #include <viskores/cont/ArrayCopy.h>
+#include <viskores/cont/ArrayHandleRecombineVec.h>
 #include <viskores/cont/ArrayHandleRuntimeVec.h>
 
 #include <conduit_blueprint.hpp>
@@ -637,7 +638,7 @@ TEST(ascent_data_adapter, strided_structured_3d_to_viskores)
 }
 
 //-----------------------------------------------------------------------------
-TEST(ascent_data_adapter, blueprint_runtime_vec_field_to_viskores)
+TEST(ascent_data_adapter, blueprint_recombine_vec_field_to_viskores)
 {
     Node n;
     ascent::about(n);
@@ -681,20 +682,25 @@ fields:
     ASSERT_NE(ds, nullptr);
     ASSERT_TRUE(ds->HasField("energy"));
 
+    data["fields/energy/values/e2"].as_float64_ptr()[1] = 121.0;
+
     const viskores::cont::Field &field = ds->GetField("energy");
     EXPECT_EQ(field.GetData().GetNumberOfValues(), 2);
     EXPECT_EQ(field.GetData().GetNumberOfComponentsFlat(), 4);
 
     auto values =
-      field.GetData().AsArrayHandle<viskores::cont::ArrayHandleRuntimeVec<viskores::Float64>>();
+      field.GetData().AsArrayHandle<viskores::cont::ArrayHandleRecombineVec<viskores::Float64>>();
     auto portal = values.ReadPortal();
     for(viskores::Id i = 0; i < values.GetNumberOfValues(); ++i)
     {
       auto value = portal.Get(i);
       for(viskores::IdComponent c = 0; c < values.GetNumberOfComponents(); ++c)
       {
+        const viskores::Float64 expected = (c == 2 && i == 1)
+          ? 121.0
+          : static_cast<viskores::Float64>(c * 10 + i);
         EXPECT_DOUBLE_EQ(viskores::VecTraits<decltype(value)>::GetComponent(value, c),
-                         static_cast<viskores::Float64>(c * 10 + i));
+                         expected);
       }
     }
 

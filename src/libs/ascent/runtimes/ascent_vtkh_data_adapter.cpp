@@ -41,7 +41,8 @@
 #include <viskores/cont/ArrayCopy.h>
 #include <viskores/cont/ArrayHandleCompositeVector.h>
 #include <viskores/cont/ArrayHandlePermutation.h>
-#include <viskores/cont/ArrayHandleRuntimeVec.h>
+#include <viskores/cont/ArrayHandleRecombineVec.h>
+#include <viskores/cont/ArrayHandleStride.h>
 #include <viskores/cont/ArrayHandle.h>
 #include <viskores/cont/ArrayHandleExtractComponent.h>
 #include <viskores/cont/CoordinateSystem.h>
@@ -889,32 +890,78 @@ void ExtractVector(viskores::cont::DataSet *dset,
 }
 
 template<typename T>
-void AddRuntimeVec(viskores::cont::DataSet *dset,
-                   const conduit::Node &n_vals,
-                   const int num_vals,
-                   const int num_components,
-                   const std::string &field_name,
-                   const viskores::cont::Field::Association viskores_assoc)
+viskores::cont::ArrayHandleStride<T>
+GetComponentStrideArray(const conduit::Node &component,
+                        const int num_vals,
+                        const std::string &field_name,
+                        const bool zero_copy)
 {
-  viskores::cont::ArrayHandle<T> components;
-  components.Allocate(static_cast<viskores::Id>(num_vals) *
-                      static_cast<viskores::Id>(num_components));
-
-  T *components_ptr = vtkh::GetVISKORESPointer(components);
-  for(int c = 0; c < num_components; ++c)
+  if(num_vals == 0)
   {
-    const conduit::Node &component = n_vals.child(c);
-    const conduit::DataAccessor<T> vals = component.value();
-    for(int i = 0; i < num_vals; ++i)
-    {
-      components_ptr[i * num_components + c] = vals[i];
-    }
+    viskores::cont::ArrayHandle<T> empty;
+    return viskores::cont::ArrayHandleStride<T>(empty, 0, 1, 0);
   }
 
-  auto runtime_vec =
-    viskores::cont::make_ArrayHandleRuntimeVec(
-      static_cast<viskores::IdComponent>(num_components), components);
-  dset->AddField(viskores::cont::Field(field_name, viskores_assoc, runtime_vec));
+  const conduit::DataType &dtype = component.dtype();
+  const index_t byte_stride = dtype.stride();
+  const bool native_stride = byte_stride > 0 && byte_stride % sizeof(T) == 0;
+  const bool aligned =
+    reinterpret_cast<std::uintptr_t>(component.element_ptr(0)) % alignof(T) == 0;
+
+  if(native_stride && aligned)
+  {
+    const viskores::Id element_stride =
+      static_cast<viskores::Id>(byte_stride / sizeof(T));
+    const viskores::Id expanded_size =
+      (static_cast<viskores::Id>(num_vals) - 1) * element_stride + 1;
+    const T *component_ptr = static_cast<const T*>(component.element_ptr(0));
+    const viskores::CopyFlag copy =
+      zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On;
+    viskores::cont::ArrayHandle<T> source_array =
+      viskores::cont::make_ArrayHandle(component_ptr, expanded_size, copy);
+    return viskores::cont::ArrayHandleStride<T>(source_array,
+                                               static_cast<viskores::Id>(num_vals),
+                                               element_stride,
+                                               0);
+  }
+
+  if(zero_copy)
+  {
+    ASCENT_LOG_DEBUG("Zero-copy requested, but field '" << field_name <<
+                     "' component '" << component.name() <<
+                     "' is not stored as aligned native-stride values. Copying component data.");
+  }
+
+  viskores::cont::ArrayHandle<T> compact;
+  compact.Allocate(static_cast<viskores::Id>(num_vals));
+  T *compact_ptr = vtkh::GetVISKORESPointer(compact);
+  const conduit::DataAccessor<T> vals = component.value();
+  for(int i = 0; i < num_vals; ++i)
+  {
+    compact_ptr[i] = vals[i];
+  }
+  return viskores::cont::ArrayHandleStride<T>(compact,
+                                             static_cast<viskores::Id>(num_vals),
+                                             1,
+                                             0);
+}
+
+template<typename T>
+void AddRecombineVec(viskores::cont::DataSet *dset,
+                     const conduit::Node &n_vals,
+                     const int num_vals,
+                     const int num_components,
+                     const std::string &field_name,
+                     const viskores::cont::Field::Association viskores_assoc,
+                     const bool zero_copy)
+{
+  viskores::cont::ArrayHandleRecombineVec<T> recombined;
+  for(int c = 0; c < num_components; ++c)
+  {
+    recombined.AppendComponentArray(
+      GetComponentStrideArray<T>(n_vals.child(c), num_vals, field_name, zero_copy));
+  }
+  dset->AddField(viskores::cont::Field(field_name, viskores_assoc, recombined));
 }
 
 
@@ -1382,13 +1429,13 @@ VTKHDataAdapter::BlueprintToViskoresDataSet(const Node &node,
             }
             else
             {
-              AddRuntimeVecField(field_name,
-                                 n_field,
-                                 topo_name,
-                                 neles,
-                                 nverts,
-                                 result,
-                                 zero_copy);
+              AddRecombineVecField(field_name,
+                                   n_field,
+                                   topo_name,
+                                   neles,
+                                   nverts,
+                                   result,
+                                   zero_copy);
             }
         }
     }
@@ -3185,16 +3232,14 @@ VTKHDataAdapter::AddVectorField(const std::string &field_name,
 }
 
 void
-VTKHDataAdapter::AddRuntimeVecField(const std::string &field_name,
-                                    const Node &n_field,
-                                    const std::string &topo_name,
-                                    int neles,
-                                    int nverts,
-                                    viskores::cont::DataSet *dset,
-                                    bool zero_copy)
+VTKHDataAdapter::AddRecombineVecField(const std::string &field_name,
+                                      const Node &n_field,
+                                      const std::string &topo_name,
+                                      int neles,
+                                      int nverts,
+                                      viskores::cont::DataSet *dset,
+                                      bool zero_copy)
 {
-    (void) zero_copy;
-
     string assoc_str = n_field["association"].as_string();
 
     viskores::cont::Field::Association viskores_assoc = viskores::cont::Field::Association::Any;
@@ -3260,21 +3305,23 @@ VTKHDataAdapter::AddRuntimeVecField(const std::string &field_name,
     {
       if(component_dtype.is_float32())
       {
-        detail::AddRuntimeVec<float32>(dset,
-                                       n_vals,
-                                       num_vals,
-                                       num_components,
-                                       field_name,
-                                       viskores_assoc);
+        detail::AddRecombineVec<float32>(dset,
+                                         n_vals,
+                                         num_vals,
+                                         num_components,
+                                         field_name,
+                                         viskores_assoc,
+                                         zero_copy);
       }
       else
       {
-        detail::AddRuntimeVec<float64>(dset,
-                                       n_vals,
-                                       num_vals,
-                                       num_components,
-                                       field_name,
-                                       viskores_assoc);
+        detail::AddRecombineVec<float64>(dset,
+                                         n_vals,
+                                         num_vals,
+                                         num_components,
+                                         field_name,
+                                         viskores_assoc,
+                                         zero_copy);
       }
     }
     catch (viskores::cont::Error error)
@@ -4145,7 +4192,7 @@ VTKHDataAdapter::ViskoresFieldToBlueprint(conduit::Node &output,
   viskores::cont::UnknownArrayHandle dyn_handle = field.GetData();
   const viskores::IdComponent num_components = dyn_handle.GetNumberOfComponentsFlat();
 
-  // RuntimeVec arrays are identified by component count and base type.
+  // Dynamic-component arrays are identified by component count and base type.
   if (num_components == 3 && dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 3>(dyn_handle, zero_copy, output_values);
