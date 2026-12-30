@@ -4115,7 +4115,7 @@ VTKHDataAdapter::ViskoresFieldToBlueprint(conduit::Node &output,
   viskores::cont::UnknownArrayHandle dyn_handle = field.GetData();
   const viskores::IdComponent num_components = dyn_handle.GetNumberOfComponentsFlat();
 
-  // Dynamic-component arrays are identified by component count and base type.
+  // RuntimeVec arrays are identified by component count and base type.
   if (num_components == 3 && dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 3>(dyn_handle, zero_copy, output_values);
