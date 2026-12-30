@@ -899,6 +899,8 @@ GetComponentStrideArray(const conduit::Node &component,
                         const std::string &field_name,
                         const bool zero_copy)
 {
+    constexpr bool is_float64 = std::is_same<T, float64>::value;
+
     if (num_vals == 0)
     {
         // With no logical values there is no component[0] to wrap.
@@ -909,7 +911,7 @@ GetComponentStrideArray(const conduit::Node &component,
     const conduit::DataType &dtype = component.dtype();
     const void *component_data = component.element_ptr(0);
 
-    const bool compact_stride = dtype.stride() == sizeof(T);
+    const bool compact_stride = num_vals <= 1 || dtype.stride() == sizeof(T);
     // Reading through a T pointer requires the first component value to be
     // aligned for T.
     const bool aligned =
@@ -922,14 +924,11 @@ GetComponentStrideArray(const conduit::Node &component,
             viskores::cont::make_ArrayHandle(static_cast<const T*>(component_data),
                                              static_cast<viskores::Id>(num_vals),
                                              zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On);
-        return viskores::cont::ArrayHandleStride<T>(source_array,
-                                                    static_cast<viskores::Id>(num_vals),
-                                                    1,
-                                                    0);
+        return viskores::cont::ArrayHandleStride<T>(source_array, static_cast<viskores::Id>(num_vals), 1, 0);
     }
 
     // Fall back to a compact copy for layouts that cannot be wrapped directly.
-    if(zero_copy)
+    if (zero_copy)
     {
         ASCENT_LOG_DEBUG("Zero-copy requested, but field '" << field_name <<
                          "' component '" << component.name() <<
@@ -939,15 +938,26 @@ GetComponentStrideArray(const conduit::Node &component,
     viskores::cont::ArrayHandle<T> compact;
     compact.Allocate(static_cast<viskores::Id>(num_vals));
     T *compact_ptr = vtkh::GetVISKORESPointer(compact);
-    const conduit::DataAccessor<T> vals = component.value();
-    for(int i = 0; i < num_vals; ++i)
+    if (compact_stride && component_data != nullptr)
     {
-        compact_ptr[i] = vals[i];
+        memcpy(compact_ptr, component_data, sizeof(T) * num_vals);
     }
-    return viskores::cont::ArrayHandleStride<T>(compact,
-                                               static_cast<viskores::Id>(num_vals),
-                                               1,
-                                               0);
+    else
+    {
+        Node n_tmp;
+        n_tmp.set_external(is_float64 ? DataType::float64(num_vals)
+                                      : DataType::float32(num_vals),
+                           compact_ptr);
+        if(is_float64)
+        {
+            component.to_float64_array(n_tmp);
+        }
+        else
+        {
+            component.to_float32_array(n_tmp);
+        }
+    }
+    return viskores::cont::ArrayHandleStride<T>(compact, static_cast<viskores::Id>(num_vals), 1, 0);
 }
 
 
