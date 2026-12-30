@@ -450,6 +450,51 @@ TEST(ascent_data_adapter, non_interleaved_vector_field_zero_copy_round_trip)
 }
 
 //-----------------------------------------------------------------------------
+TEST(ascent_data_adapter, multi_component_vector_field_rejects_short_component)
+{
+    Node n;
+    ascent::about(n);
+    if(n["runtimes/ascent/viskores/status"].as_string() == "disabled")
+    {
+        ASCENT_INFO("Ascent viskores support disabled, skipping test");
+        return;
+    }
+
+    Node data;
+    data.parse(R"yaml(
+coordsets:
+  coords:
+    type: explicit
+    values:
+      x: [0.0, 0.0, 0.0, 10.0, 10.0, 10.0]
+      y: [0.0, 1.0, 2.0, 0.0, 1.0, 2.0]
+topologies:
+  mesh:
+    type: structured
+    coordset: coords
+    elements:
+      dims:
+        i: 1
+        j: 2
+fields:
+  bad_vector:
+    association: element
+    topology: mesh
+    values:
+      u: [0.0, 1.0]
+      v: [10.0, 11.0]
+      w: [20.0]
+)yaml", "yaml");
+
+    viskores::cont::DataSet *ds =
+        VTKHDataAdapter::BlueprintToViskoresDataSet(data, true, "mesh");
+    ASSERT_NE(ds, nullptr);
+    EXPECT_FALSE(ds->HasField("bad_vector"));
+
+    delete ds;
+}
+
+//-----------------------------------------------------------------------------
 TEST(ascent_data_adapter, multiple_named_matsets_round_trip)
 {
     Node about;

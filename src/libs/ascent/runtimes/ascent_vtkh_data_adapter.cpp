@@ -3039,50 +3039,49 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
 
     const Node &n_vals = n_field["values"];
     const int num_vals = (assoc_str == "vertex") ? nverts : neles;
-    const int dims = num_components;
 
-    if(dims != 2 && dims != 3)
+    if(num_components < 1)
     {
-        if(num_components < 1)
+        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                    "') has no components. Skipping");
+        return;
+    }
+
+    const conduit::DataType &component_dtype = n_vals.child(0).dtype();
+    if(!component_dtype.is_float32() && !component_dtype.is_float64())
+    {
+        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                    "') has unsupported multi-component type " <<
+                    component_dtype.name() << ". Skipping");
+        return;
+    }
+
+    for(int c = 0; c < num_components; ++c)
+    {
+        const conduit::Node &component = n_vals.child(c);
+        const conduit::DataType &dtype = component.dtype();
+        if(dtype.number_of_elements() < num_vals)
         {
             ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                        "') has no components. Skipping");
+                        "') component "<<component.name()<<" has " <<
+                        dtype.number_of_elements()<<" values but expected at least " <<
+                        num_vals<<". Skipping");
             return;
         }
 
-        const conduit::DataType &component_dtype = n_vals.child(0).dtype();
-        if(!component_dtype.is_float32() && !component_dtype.is_float64())
+        const bool same_type =
+            (component_dtype.is_float32() && dtype.is_float32()) ||
+            (component_dtype.is_float64() && dtype.is_float64());
+        if(!same_type)
         {
             ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                        "') has unsupported multi-component type " <<
-                        component_dtype.name() << ". Skipping");
+                        "') has mixed component types. Skipping");
             return;
         }
+    }
 
-        for(int c = 0; c < num_components; ++c)
-        {
-            const conduit::Node &component = n_vals.child(c);
-            const conduit::DataType &dtype = component.dtype();
-            if(dtype.number_of_elements() < num_vals)
-            {
-                ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                            "') component "<<component.name()<<" has " <<
-                            dtype.number_of_elements()<<" values but expected at least " <<
-                            num_vals<<". Skipping");
-                return;
-            }
-
-            const bool same_type =
-                (component_dtype.is_float32() && dtype.is_float32()) ||
-                (component_dtype.is_float64() && dtype.is_float64());
-            if(!same_type)
-            {
-                ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                            "') has mixed component types. Skipping");
-                return;
-            }
-        }
-
+    if(num_components != 2 && num_components != 3)
+    {
         try
         {
             if(component_dtype.is_float32())
@@ -3113,16 +3112,6 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
         return;
     }
 
-    if(n_vals.child(0).dtype().number_of_elements() < num_vals)
-    {
-        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                    "') number of values "<<n_vals.child(0).dtype().number_of_elements()<<
-                    " does not match the number of "
-                    <<(assoc_str == "vertex" ? "points " : "elements ")
-                    <<num_vals<<". Skipping");
-        return;
-    }
-
     const conduit::Node &u = n_field["values"].child(0);
     bool interleaved = conduit::blueprint::mcarray::is_interleaved(n_vals);
     try
@@ -3131,7 +3120,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
 
         if(interleaved)
         {
-            if(dims == 3)
+            if(num_components == 3)
             {
                 // we compile vtk-h with fp types
                 if(u.dtype().is_float32())
@@ -3163,7 +3152,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
                     supported_type = true;
                 }
             }
-            else if(dims == 2)
+            else if(num_components == 2)
             {
                 // we compile vtk-h with fp types
                 if(u.dtype().is_float32())
@@ -3197,7 +3186,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
             }
             else
             {
-                ASCENT_ERROR("Vector unsupported dims " << dims);
+                ASCENT_ERROR("Vector unsupported dims " << num_components);
             }
         }
         else
@@ -3206,7 +3195,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
             // While viskores supports ArrayHandleCompositeVectors for
             // coordinate systems, it does not support composites
             // for fields. Thus we have to copy the data.
-            if(dims == 3)
+            if(num_components == 3)
             {
                 const conduit::Node &v = n_field["values"].child(1);
                 const conduit::Node &w = n_field["values"].child(2);
@@ -3218,7 +3207,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
                                                    v,
                                                    w,
                                                    num_vals,
-                                                   dims,
+                                                   num_components,
                                                    field_name,
                                                    assoc_str,
                                                    topo_name,
@@ -3231,14 +3220,14 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
                                                    v,
                                                    w,
                                                    num_vals,
-                                                   dims,
+                                                   num_components,
                                                    field_name,
                                                    assoc_str,
                                                    topo_name,
                                                    zero_copy);
                 }
             }
-            else if(dims == 2)
+            else if(num_components == 2)
             {
                 const conduit::Node &v = n_field["values"].child(1);
                 conduit::Node fake_w;
@@ -3249,7 +3238,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
                                                    v,
                                                    fake_w,
                                                    num_vals,
-                                                   dims,
+                                                   num_components,
                                                    field_name,
                                                    assoc_str,
                                                    topo_name,
@@ -3262,7 +3251,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
                                                    v,
                                                    fake_w,
                                                    num_vals,
-                                                   dims,
+                                                   num_components,
                                                    field_name,
                                                    assoc_str,
                                                    topo_name,
@@ -3271,7 +3260,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
             }
             else
             {
-                ASCENT_ERROR("Vector unsupported dims " << dims);
+                ASCENT_ERROR("Vector unsupported dims " << num_components);
             }
         }
     }
