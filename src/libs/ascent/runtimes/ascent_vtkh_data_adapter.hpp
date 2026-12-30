@@ -158,22 +158,13 @@ private:
                                           viskores::cont::DataSet *dset,
                                           bool zero_copy);
 
-    static void                  AddVectorField(const std::string &field_name,
-                                                const conduit::Node &n_field,
-                                                const std::string &topo_name,
-                                                int neles,
-                                                int nverts,
-                                                viskores::cont::DataSet *dset,
-                                                const int dims,
-                                                bool zero_copy);
-
-    static void                  AddRecombineVecField(const std::string &field_name,
-                                                      const conduit::Node &n_field,
-                                                      const std::string &topo_name,
-                                                      int neles,
-                                                      int nverts,
-                                                      viskores::cont::DataSet *dset,
-                                                      bool zero_copy);
+    static void                  AddMultiComponentField(const std::string &field_name,
+                                                        const conduit::Node &n_field,
+                                                        const std::string &topo_name,
+                                                        int neles,
+                                                        int nverts,
+                                                        viskores::cont::DataSet *dset,
+                                                        bool zero_copy);
 
     static void                  AddMatSets(const std::string &matset_name,
                                             const conduit::Node &n_matset,

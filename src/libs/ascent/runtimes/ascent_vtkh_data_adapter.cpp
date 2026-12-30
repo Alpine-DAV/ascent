@@ -1405,37 +1405,15 @@ VTKHDataAdapter::BlueprintToViskoresDataSet(const Node &node,
                          result,
                          zero_copy);
             }
-            else if(num_children == 2 )
-            {
-              AddVectorField(field_name,
-                             n_field,
-                             topo_name,
-                             neles,
-                             nverts,
-                             result,
-                             2,
-                             zero_copy);
-            }
-            else if(num_children == 3 )
-            {
-              AddVectorField(field_name,
-                             n_field,
-                             topo_name,
-                             neles,
-                             nverts,
-                             result,
-                             3,
-                             zero_copy);
-            }
             else
             {
-              AddRecombineVecField(field_name,
-                                   n_field,
-                                   topo_name,
-                                   neles,
-                                   nverts,
-                                   result,
-                                   zero_copy);
+              AddMultiComponentField(field_name,
+                                     n_field,
+                                     topo_name,
+                                     neles,
+                                     nverts,
+                                     result,
+                                     zero_copy);
             }
         }
     }
@@ -3031,14 +3009,13 @@ VTKHDataAdapter::AddField(const std::string &field_name,
 }
 
 void
-VTKHDataAdapter::AddVectorField(const std::string &field_name,
-                                const Node &n_field,
-                                const std::string &topo_name,
-                                int neles,
-                                int nverts,
-                                viskores::cont::DataSet *dset,
-                                const int dims,
-                                bool zero_copy)                 // attempt to zero copy
+VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
+                                        const Node &n_field,
+                                        const std::string &topo_name,
+                                        int neles,
+                                        int nverts,
+                                        viskores::cont::DataSet *dset,
+                                        bool zero_copy)                 // attempt to zero copy
 {
     string assoc_str = n_field["association"].as_string();
 
@@ -3061,6 +3038,79 @@ VTKHDataAdapter::AddVectorField(const std::string &field_name,
     const Node &n_vals = n_field["values"];
     const int num_vals = (assoc_str == "vertex") ? nverts : neles;
     int num_components = n_field["values"].number_of_children();
+    const int dims = num_components;
+
+    if(dims != 2 && dims != 3)
+    {
+      if(num_components < 1)
+      {
+        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                    "') has no components. Skipping");
+        return;
+      }
+
+      const conduit::DataType &component_dtype = n_vals.child(0).dtype();
+      if(!component_dtype.is_float32() && !component_dtype.is_float64())
+      {
+        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                    "') has unsupported multi-component type " <<
+                    component_dtype.name() << ". Skipping");
+        return;
+      }
+
+      for(int c = 0; c < num_components; ++c)
+      {
+        const conduit::Node &component = n_vals.child(c);
+        const conduit::DataType &dtype = component.dtype();
+        if(dtype.number_of_elements() < num_vals)
+        {
+          ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                      "') component "<<component.name()<<" has " <<
+                      dtype.number_of_elements()<<" values but expected at least " <<
+                      num_vals<<". Skipping");
+          return;
+        }
+
+        const bool same_type =
+          (component_dtype.is_float32() && dtype.is_float32()) ||
+          (component_dtype.is_float64() && dtype.is_float64());
+        if(!same_type)
+        {
+          ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                      "') has mixed component types. Skipping");
+          return;
+        }
+      }
+
+      try
+      {
+        if(component_dtype.is_float32())
+        {
+          detail::AddRecombineVec<float32>(dset,
+                                           n_vals,
+                                           num_vals,
+                                           num_components,
+                                           field_name,
+                                           viskores_assoc,
+                                           zero_copy);
+        }
+        else
+        {
+          detail::AddRecombineVec<float64>(dset,
+                                           n_vals,
+                                           num_vals,
+                                           num_components,
+                                           field_name,
+                                           viskores_assoc,
+                                           zero_copy);
+        }
+      }
+      catch (viskores::cont::Error error)
+      {
+          ASCENT_ERROR("Viskores exception:" << error.GetMessage());
+      }
+      return;
+    }
 
     if(n_vals.child(0).dtype().number_of_elements() < num_vals)
     {
@@ -3223,106 +3273,6 @@ VTKHDataAdapter::AddVectorField(const std::string &field_name,
             ASCENT_ERROR("Vector unsupported dims " << dims);
           }
         }
-    }
-    catch (viskores::cont::Error error)
-    {
-        ASCENT_ERROR("Viskores exception:" << error.GetMessage());
-    }
-
-}
-
-void
-VTKHDataAdapter::AddRecombineVecField(const std::string &field_name,
-                                      const Node &n_field,
-                                      const std::string &topo_name,
-                                      int neles,
-                                      int nverts,
-                                      viskores::cont::DataSet *dset,
-                                      bool zero_copy)
-{
-    string assoc_str = n_field["association"].as_string();
-
-    viskores::cont::Field::Association viskores_assoc = viskores::cont::Field::Association::Any;
-    if(assoc_str == "vertex")
-    {
-      viskores_assoc = viskores::cont::Field::Association::Points;
-    }
-    else if(assoc_str == "element")
-    {
-      viskores_assoc = viskores::cont::Field::Association::Cells;
-    }
-    else
-    {
-      ASCENT_INFO("Viskores conversion does not support field assoc "<<assoc_str<<". Skipping");
-      return;
-    }
-
-    const Node &n_vals = n_field["values"];
-    const int num_components = n_vals.number_of_children();
-    const int num_vals = (assoc_str == "vertex") ? nverts : neles;
-
-    if(num_components < 1)
-    {
-      ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                  "') has no components. Skipping");
-      return;
-    }
-
-    const conduit::DataType &component_dtype = n_vals.child(0).dtype();
-    if(!component_dtype.is_float32() && !component_dtype.is_float64())
-    {
-      ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                  "') has unsupported multi-component type " <<
-                  component_dtype.name() << ". Skipping");
-      return;
-    }
-
-    for(int c = 0; c < num_components; ++c)
-    {
-      const conduit::Node &component = n_vals.child(c);
-      const conduit::DataType &dtype = component.dtype();
-      if(dtype.number_of_elements() < num_vals)
-      {
-        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                    "') component "<<component.name()<<" has " <<
-                    dtype.number_of_elements()<<" values but expected at least " <<
-                    num_vals<<". Skipping");
-        return;
-      }
-
-      const bool same_type =
-        (component_dtype.is_float32() && dtype.is_float32()) ||
-        (component_dtype.is_float64() && dtype.is_float64());
-      if(!same_type)
-      {
-        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                    "') has mixed component types. Skipping");
-        return;
-      }
-    }
-
-    try
-    {
-      if(component_dtype.is_float32())
-      {
-        detail::AddRecombineVec<float32>(dset,
-                                         n_vals,
-                                         num_vals,
-                                         num_components,
-                                         field_name,
-                                         viskores_assoc,
-                                         zero_copy);
-      }
-      else
-      {
-        detail::AddRecombineVec<float64>(dset,
-                                         n_vals,
-                                         num_vals,
-                                         num_components,
-                                         field_name,
-                                         viskores_assoc,
-                                         zero_copy);
-      }
     }
     catch (viskores::cont::Error error)
     {
