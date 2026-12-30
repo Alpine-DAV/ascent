@@ -19,6 +19,30 @@ import glob
 import subprocess
 import sys
 
+# this function helps emulate github actions GITHUB_PATH behavior
+GITHUB_PATH_HELPER="""
+apply_github_path() {
+    local new_paths=""
+    local dir
+
+    if [[ -f "$GITHUB_PATH" ]]; then
+        while IFS= read -r dir || [[ -n "$dir" ]]; do
+            # Skip empty lines
+            [[ -z "$dir" ]] && continue
+            
+            # GitHub Actions prepends paths in order; building new_paths preserves top-to-bottom precedence
+            new_paths="${new_paths:+$new_paths:}$dir"
+        done < "$GITHUB_PATH"
+
+        if [[ -n "$new_paths" ]]; then
+            export PATH="$new_paths:$PATH"
+        fi
+
+        # Clear the file so subsequent "steps" don't re-prepend the same paths
+        : > "$GITHUB_PATH"
+    fi
+}
+"""
 
 class CTX:
     def __init__(self,ctx=None):
@@ -231,6 +255,9 @@ def proc_steps(steps, config, ctx):
     ctx.print("#-------------------------------------")
     ctx.print_esc("STEPS")
     ctx.print("#-------------------------------------")
+    ctx.print("export GITHUB_WORKSPACE=`pwd`/{0}".format(config["name"]))
+    ctx.print('export GITHUB_PATH="${GITHUB_PATH:-$(mktemp)}"')
+    ctx.print(GITHUB_PATH_HELPER)
     for s in steps:
         # we only process "uses:actions/checkout and run
         if "uses" in s.keys():
@@ -244,6 +271,7 @@ def proc_steps(steps, config, ctx):
             ctx.print_esc("script")
             ctx.print('echo ">start {0}"'.format(s["name"]))
             ctx.print("date")
+            ctx.print("source $GITHUB_PATH")
             if not ctx.cwd is None:
                 ctx.print("cd ~/{0}".format(ctx.cwd))
             lines = s["run"].strip().split("\n")
@@ -251,6 +279,7 @@ def proc_steps(steps, config, ctx):
             ctx.print("set -e")
             for l in lines:
                 ctx.print(l)
+            ctx.print("apply_github_path")
             ctx.print('echo ">end {0}"'.format(s["name"]))
             ctx.print("date")
             ctx.print("#++++++++++++++++++++++++++++++++")
@@ -291,4 +320,3 @@ def main():
 
 if __name__ == "__main__":
     main()
- 

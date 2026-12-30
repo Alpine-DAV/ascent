@@ -62,10 +62,7 @@ TEST(ascent_contour, test_single_contour_3d)
     //
 
     conduit::Node actions;
-    // add the pipeline
-    conduit::Node &add_ex = actions.append();
-    add_ex["action"] = "execute";
-    // add the scenes
+    // add the reset action
     conduit::Node &add_re = actions.append();
     add_re["action"] = "reset";
 

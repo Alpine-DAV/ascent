@@ -78,8 +78,6 @@ TEST(ascent_mpi_runtime, test_python_script_extract_src)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     actions.print();
 
@@ -170,8 +168,6 @@ TEST(ascent_mpi_runtime, test_python_script_extract_file)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     actions.print();
 
@@ -251,8 +247,6 @@ TEST(ascent_mpi_runtime, test_python_script_extract_bad_file)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     actions.print();
 
@@ -297,7 +291,6 @@ std::string py_script_inception = "\n"
 "add_act =actions.append()\n"
 "add_act['action'] = 'add_scenes'\n"
 "add_act['scenes'] = scenes\n"
-"actions.append()['action'] = 'execute'\n"
 "a.execute(actions)\n"
 "a.close()\n"
 "\n";
@@ -344,8 +337,6 @@ TEST(ascent_mpi_runtime, test_python_extract_inception)
     add_extracts["action"] = "add_extracts";
     add_extracts["extracts"] = extracts;
 
-    conduit::Node &execute  = actions.append();
-    execute["action"] = "execute";
 
     actions.print();
 

@@ -36,13 +36,15 @@ MIR::~MIR()
 }
 
 void
-MIR::SetMatSet(const std::string matset_name)
+MIR::SetMatSetFields(const std::string &lengths_name,
+                     const std::string &offsets_name,
+                     const std::string &ids_name,
+                     const std::string &vfs_name)
 {
-  m_matset_name = matset_name;
-  m_lengths_name = "sizes";// matset_name + "_lengths";
-  m_offsets_name = "offsets";// matset_name + "_offsets";
-  m_ids_name = "material_ids";// matset_name + "_ids";
-  m_vfs_name = "volume_fractions";// matset_name + "_vfs";
+  m_lengths_name = lengths_name;
+  m_offsets_name = offsets_name;
+  m_ids_name = ids_name;
+  m_vfs_name = vfs_name;
 }
 
 void
@@ -79,15 +81,10 @@ void
 MIR::PreExecute()
 {
   Filter::PreExecute();
-  std::string lengths_field ="sizes";// m_matset_name + "_lengths";
-  std::string offsets_field = "offsets";//m_matset_name + "_offsets";
-  std::string ids_field = "material_ids";//m_matset_name + "_ids";
-  std::string vfs_field = "volume_fractions";//m_matset_name + "_vfs";
-
-  Filter::CheckForRequiredField(lengths_field);
-  Filter::CheckForRequiredField(offsets_field);
-  Filter::CheckForRequiredField(ids_field);
-  Filter::CheckForRequiredField(vfs_field);
+  Filter::CheckForRequiredField(m_lengths_name);
+  Filter::CheckForRequiredField(m_offsets_name);
+  Filter::CheckForRequiredField(m_ids_name);
+  Filter::CheckForRequiredField(m_vfs_name);
 }
 
 void

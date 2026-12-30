@@ -74,8 +74,6 @@ filter to extract the intersection of what remains from the threshold with a sph
   add_scenes["action"] = "add_scenes";
   add_scenes["scenes"] = scenes;
 
-  actions.append()["action"] = "execute";
-
   Ascent ascent;
   ascent.open();
   ascent.publish(mesh); // mesh not shown

@@ -5,7 +5,7 @@
 #include <viskores/cont/Initialize.h>
 #include <viskores/cont/RuntimeDeviceInformation.h>
 #include <viskores/cont/RuntimeDeviceTracker.h>
-
+#include <viskores/Types.h>
 
 #if defined(VISKORES_CUDA) || defined(KOKKOS_ENABLE_CUDA)
 #include <cuda.h>
@@ -198,6 +198,31 @@ IsSerialAvailable()
 {
   viskores::cont::RuntimeDeviceInformation info;
   return info.Exists(viskores::cont::DeviceAdapterTagSerial());
+}
+
+
+//---------------------------------------------------------------------------//
+std::string ViskoresIndexTypeString()
+{
+#ifdef VISKORES_USE_64BIT_IDS
+  // viskores::Id is 64-bit (viskores::Int64)
+  return "int64";
+#else
+  // viskores::Id is 32-bit (viskores::Int32)
+  return "int32";
+#endif
+}
+
+//---------------------------------------------------------------------------//
+std::string ViskoresDefaultFloatTypeString()
+{
+#ifdef VISKORES_USE_DOUBLE_PRECISION
+  // using FloatDefault = viskores::Float64;
+  return "float64";
+#else
+  // using FloatDefault = viskores::Float32;
+  return "float32";
+#endif
 }
 
 
