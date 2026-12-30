@@ -164,6 +164,7 @@ private:
                                                         int neles,
                                                         int nverts,
                                                         viskores::cont::DataSet *dset,
+                                                        const int num_components,
                                                         bool zero_copy);
 
     static void                  AddMatSets(const std::string &matset_name,
