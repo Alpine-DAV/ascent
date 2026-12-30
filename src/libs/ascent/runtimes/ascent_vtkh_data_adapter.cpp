@@ -900,6 +900,8 @@ GetComponentStrideArray(const conduit::Node &component,
                         const bool zero_copy)
 {
     constexpr bool is_float64 = std::is_same<T, float64>::value;
+    static_assert(is_float64 || std::is_same<T, float32>::value,
+                  "Blueprint multi-component fields are expected to be float32 or float64");
 
     if (num_vals == 0)
     {
@@ -3234,7 +3236,7 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
             }
             else
             {
-              viskores::cont::ArrayHandleRecombineVec<float64> recombined;
+                viskores::cont::ArrayHandleRecombineVec<float64> recombined;
                 for (int c = 0; c < num_components; c ++)
                 {
                     recombined.AppendComponentArray(
