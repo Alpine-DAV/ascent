@@ -69,7 +69,7 @@ TypedScheduler<FloatType>::create_background(const int num_energy_groups)
 
 template<typename FloatType>
 int
-TypedScheduler<FloatType>::get_global_num_energy_groups()
+TypedScheduler<FloatType>::get_and_validate_global_num_energy_groups()
 {
   int num_energy_groups = 1;
   int has_field_mismatch = 0;
@@ -97,7 +97,7 @@ TypedScheduler<FloatType>::get_global_num_energy_groups()
   // Check that all ranks have the same num_energy_groups
   if (mpi_min_energy_groups != mpi_max_energy_groups)
   {
-    ASCENT_LOG_ERROR("Error - TypedScheduler::get_global_num_energy_groups: MPI ranks have inconsistent number of energy groups. "
+    ASCENT_LOG_ERROR("Error - TypedScheduler::get_and_validate_global_num_energy_groups: MPI ranks have inconsistent number of energy groups. "
                 "Local: " << num_energy_groups << ", Global min: " << mpi_min_energy_groups << ", Global max: " << mpi_max_energy_groups);
   }
 
@@ -106,16 +106,16 @@ TypedScheduler<FloatType>::get_global_num_energy_groups()
   MPI_Allreduce(&has_field_mismatch, &global_field_mismatch, 1, MPI_INT, MPI_MAX, m_comm_handle);
   if (global_field_mismatch)
   {
-    ASCENT_LOG_ERROR("Error - TypedScheduler::get_global_num_energy_groups: "
+    ASCENT_LOG_ERROR("Error - TypedScheduler::get_and_validate_global_num_energy_groups: "
                      "mismatched nunmber of absorption and emission fields detected on one or more ranks");
   }
 
   time = timer.GetElapsedTime();
-  ROVER_DATA_ADD("get_global_num_energy_groups_all_reduce", time);
+  ROVER_DATA_ADD("get_and_validate_global_num_energy_groups_all_reduce", time);
 #else
   if (has_field_mismatch)
   {
-    ASCENT_LOG_ERROR("Error - TypedScheduler::get_global_num_energy_groups: "
+    ASCENT_LOG_ERROR("Error - TypedScheduler::get_and_validate_global_num_energy_groups: "
                      "mismatched number of absorption and emission fields");
   }
 #endif
@@ -361,7 +361,7 @@ TypedScheduler<FloatType>::trace_rays()
   }
 
   set_global_range_and_bounds();
-  const int num_energy_groups = get_global_num_energy_groups();
+  const int num_energy_groups = get_and_validate_global_num_energy_groups();
 
   viskoresTimer trace_timer;
   trace_timer.Start();

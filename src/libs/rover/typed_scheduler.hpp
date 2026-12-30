@@ -95,7 +95,7 @@ protected:
 #endif
 
   void create_background(const int num_energy_groups);
-  int  get_global_num_energy_groups();
+  int  get_and_validate_global_num_energy_groups();
   void set_global_range_and_bounds();
   void add_partial(const vtkhRayTracing::PartialComposite<FloatType> &partial);
   void composite();
