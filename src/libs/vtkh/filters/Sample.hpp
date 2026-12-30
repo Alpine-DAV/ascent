@@ -30,6 +30,12 @@ using Vec3_f64    = viskores::Vec<viskores::Float64, 3>;
 class VTKH_API Sample : public Filter
 {
 public:
+  enum class OutputDistribution
+  {
+    Root,
+    Distributed
+  };
+
   Sample();
   virtual ~Sample();
   std::string GetName() const override;
@@ -69,6 +75,8 @@ public:
 
   void Fields(const std::vector<std::string> fields);
   void InvalidValue(const viskores::Float64 invalid_value);
+  void SetOutputDistribution(OutputDistribution distribution);
+  OutputDistribution GetOutputDistribution() const;
 
 protected:
   void PreExecute() override;
@@ -87,6 +95,7 @@ protected:
   int m_num_samples;
   bool m_is_points;
   bool m_is_topology;
+  OutputDistribution m_output_distribution;
   std::vector<viskores::cont::DataSet> m_topology_domains;
   std::vector<viskores::Id> m_topology_domain_ids;
 };

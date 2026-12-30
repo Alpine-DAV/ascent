@@ -3582,6 +3582,8 @@ VTKHSample::declare_interface(Node &i)
     array_schema(param_schema["properties/fields"]);
     string_schema(param_schema["properties/topology"]);
     number_schema(param_schema["properties/invalid_value"]);
+    string_enum_schema(param_schema["properties/output_distribution"],
+                       {"root", "distributed"});
 
     // --- Line ---
     conduit::Node &line_schema = param_schema["properties/line"];
@@ -3704,6 +3706,10 @@ VTKHSample::execute()
 
     vtkh::Sample sampler;
     std::string output_topo_name = topo_name;
+    const std::string output_distribution =
+      params().has_path("output_distribution")
+        ? params()["output_distribution"].as_string()
+        : "root";
 
     const bool has_topology = params().has_path("topology");
     if(has_topology)
@@ -3718,46 +3724,53 @@ VTKHSample::execute()
 
       std::shared_ptr<VTKHCollection> sample_collection;
 #ifdef ASCENT_MPI_ENABLED
-      MPI_Comm mpi_comm = MPI_Comm_f2c(Workspace::default_mpi_comm());
-      int rank = 0;
-      MPI_Comm_rank(mpi_comm, &rank);
-
-      std::shared_ptr<conduit::Node> blueprint_data = data_object->as_low_order_bp();
-      conduit::Node sample_mesh;
-      if(rank == 0)
+      if(output_distribution == "distributed")
       {
-        const conduit::Node &bp = *blueprint_data;
-        const auto domains = blueprint::mesh::domains(bp);
+        sample_collection = collection;
+      }
+      else
+      {
+        MPI_Comm mpi_comm = MPI_Comm_f2c(Workspace::default_mpi_comm());
+        int rank = 0;
+        MPI_Comm_rank(mpi_comm, &rank);
 
-        //make a conduit::Node sample mesh with input topo
-        for(size_t i = 0; i < domains.size(); ++i)
+        std::shared_ptr<conduit::Node> blueprint_data = data_object->as_low_order_bp();
+        conduit::Node sample_mesh;
+        if(rank == 0)
         {
-          const conduit::Node &src_dom = *domains[i];
-          const std::string topo_path = "topologies/" + sample_topo_name;
-          if(src_dom.has_path(topo_path))
-          {
-            conduit::Node &dst_dom = sample_mesh.append();
-            if(src_dom.has_path("state"))
-            {
-              dst_dom["state"].set(src_dom["state"]);
-            }
+          const conduit::Node &bp = *blueprint_data;
+          const auto domains = blueprint::mesh::domains(bp);
 
-            dst_dom[topo_path].set(src_dom[topo_path]);
-            const std::string coordset_name = src_dom[topo_path + "/coordset"].as_string();
-            dst_dom["coordsets/" + coordset_name].set(src_dom["coordsets/" + coordset_name]);
+          //make a conduit::Node sample mesh with input topo
+          for(size_t i = 0; i < domains.size(); ++i)
+          {
+            const conduit::Node &src_dom = *domains[i];
+            const std::string topo_path = "topologies/" + sample_topo_name;
+            if(src_dom.has_path(topo_path))
+            {
+              conduit::Node &dst_dom = sample_mesh.append();
+              if(src_dom.has_path("state"))
+              {
+                dst_dom["state"].set(src_dom["state"]);
+              }
+
+              dst_dom[topo_path].set(src_dom[topo_path]);
+              const std::string coordset_name = src_dom[topo_path + "/coordset"].as_string();
+              dst_dom["coordsets/" + coordset_name].set(src_dom["coordsets/" + coordset_name]);
+            }
+          }
+
+          if(sample_mesh.number_of_children() == 0)
+          {
+            ASCENT_ERROR("vtkh_sample topology '" << sample_topo_name
+                         << "' must be present on rank 0 for MPI topology sampling");
           }
         }
-
-        if(sample_mesh.number_of_children() == 0)
-        {
-          ASCENT_ERROR("vtkh_sample topology '" << sample_topo_name
-                       << "' must be present on rank 0 for MPI topology sampling");
-        }
+        // Broadcast the compatibility-mode target and convert it back to VTK-h.
+        conduit::relay::mpi::broadcast_using_schema(sample_mesh, 0, mpi_comm);
+        sample_collection.reset(VTKHDataAdapter::BlueprintToVTKHCollection(sample_mesh,
+                                                                           false));
       }
-	  //broadcast created sample node and convert back to vtkh
-      conduit::relay::mpi::broadcast_using_schema(sample_mesh, 0, mpi_comm);
-      sample_collection.reset(VTKHDataAdapter::BlueprintToVTKHCollection(sample_mesh,
-                                                                         false));
 #else
       sample_collection = collection;
 #endif
@@ -4099,6 +4112,10 @@ VTKHSample::execute()
 
     sampler.InvalidValue(invalid_value);
     sampler.Fields(field_selection);
+    sampler.SetOutputDistribution(
+      output_distribution == "distributed"
+        ? vtkh::Sample::OutputDistribution::Distributed
+        : vtkh::Sample::OutputDistribution::Root);
     sampler.SetInput(&data);
 
     sampler.Update();
