@@ -482,9 +482,13 @@ SpatialPartition::CreatePartition(const std::vector<SamplingPoint> &desiredPoint
 int
 SpatialPartition::GetProcessor(const double *pt) const
 {
-  for (size_t i = 0; i < m_boundaries.size(); ++i)
-    if (BoundsContain(m_boundaries[i].data(), pt))
-      return static_cast<int>(i);
+  // Leaf bounds are closed so donor-bound queries can conservatively return
+  // both sides of a split. Point ownership must be unique, however. Leaves
+  // are stored low child before high child, so searching in reverse gives an
+  // exact split-plane point to the high child (the documented half-open rule).
+  for (size_t i = m_boundaries.size(); i > 0; --i)
+    if (BoundsContain(m_boundaries[i - 1].data(), pt))
+      return static_cast<int>(i - 1);
   return -1;
 }
 

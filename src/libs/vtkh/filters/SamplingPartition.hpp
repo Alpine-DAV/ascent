@@ -1,6 +1,8 @@
 #ifndef VTK_H_SAMPLING_PARTITION_HPP
 #define VTK_H_SAMPLING_PARTITION_HPP
 
+#include <vtkh/vtkh_exports.h>
+
 #include <viskores/Types.h>
 
 #include <array>
@@ -24,7 +26,7 @@ struct SamplingRectilinearGrid
 // The VTK/avt inputs and interval tree are replaced by Viskores point
 // arrays and explicit leaf bounds. The split selection itself remains in the
 // copied SPBoundary implementation in SamplingPartition.cpp.
-class SpatialPartition
+class VTKH_API SpatialPartition
 {
 public:
   SpatialPartition();

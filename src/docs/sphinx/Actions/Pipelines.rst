@@ -1013,6 +1013,19 @@ Sample
 Sample filter allows the user to re-sample the input mesh into a set of user-defined points, a line, or a box. 
 To apply the sample filter to a list of 2D or 3D points, the user must specify the `x`, `y`, or `z`, as a list of point locations.
 
+For MPI runs, ``output_distribution`` controls where the completed sample mesh
+is stored:
+
+* ``root`` (default) gathers the completed sample mesh on rank 0. This preserves
+  the existing sample-filter behavior.
+* ``distributed`` keeps the completed sample mesh distributed. Samples on a
+  supplied target topology are returned to the ranks that originally owned
+  that topology. Generated sample geometry, such as a uniform grid, remains
+  split into local fragments on its partition ranks.
+
+Donor mesh data may be temporarily copied between ranks to perform sampling,
+but it is not included in the final output.
+
 .. code-block:: c++
 
   conduit::Node pipelines;
@@ -1027,6 +1040,7 @@ To apply the sample filter to a list of 2D or 3D points, the user must specify t
   //params
   conduit::Node &params = pipelines["pl1/f1/params"];
   params["field"] = "braid";   //required
+  params["output_distribution"] = "root"; //default; or "distributed"
   params["point/x"].set(x_points); 
   params["point/y"].set(y_points);
   //if 3D
@@ -1061,7 +1075,8 @@ to sample along each axis to be sampled (`dims/i`, `dims/j`, `dims/k`),
 as well as the maximum and minimum values for each axis (`max/x`, `max/y`, `max/z`, `min/x`, `min/y`, `min/z`).
 The minimum and maximum values for each axis can either be a double or the strings `min` or `max`. 
 
-For distributed data, the final output of this filter is composited on the root process, and ties for sampled points are handled by taking the average of all valid values.
+For distributed data, ``output_distribution`` determines whether the final
+sample mesh is gathered on rank 0 or remains distributed as described above.
 
 .. code-block:: c++
 

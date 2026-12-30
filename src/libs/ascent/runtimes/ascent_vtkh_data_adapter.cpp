@@ -3933,6 +3933,10 @@ void SetFieldValuesFromViskoresUnknownArrayHandle(viskores::cont::UnknownArrayHa
         zero_copy = false;
       }
     }
+    else
+    {
+      stride_handle = dyn_handle.ExtractComponent<T>(0,viskores::CopyFlag::On);
+    }
 
     viskores::cont::ArrayHandleBasic<T> basic_array = stride_handle.GetBasicArray();
     if(zero_copy)
@@ -3973,85 +3977,100 @@ VTKHDataAdapter::ViskoresFieldToBlueprint(conduit::Node &output,
   output[path + "/topology"] = topo_name;
   Node &output_values =   output[path + "/values"];
   viskores::cont::UnknownArrayHandle dyn_handle = field.GetData();
+  const viskores::IdComponent number_of_components =
+    dyn_handle.GetNumberOfComponentsFlat();
 
   //
   // this can be literally anything. Lets do some exhaustive casting
   //
-  if (dyn_handle.IsValueType<viskores::Vec<viskores::Float32, 3>>())
+  if (number_of_components == 3 &&
+      dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 3>(dyn_handle,
           zero_copy,
           output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Float64, 3>>())
+  else if (number_of_components == 3 &&
+           dyn_handle.IsBaseComponentType<viskores::Float64>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float64, 3>(dyn_handle,
           zero_copy,
           output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Int32, 3>>())
+  else if (number_of_components == 3 &&
+           dyn_handle.IsBaseComponentType<viskores::Int32>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Int32, 3>(dyn_handle,
           zero_copy,
           output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Float32, 2>>())
+  else if (number_of_components == 2 &&
+           dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float32, 2>(dyn_handle,
           zero_copy,
           output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Float64, 2>>())
+  else if (number_of_components == 2 &&
+           dyn_handle.IsBaseComponentType<viskores::Float64>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Float64, 2>(dyn_handle,
           zero_copy,
           output_values);
   }
-  else if (dyn_handle.IsValueType<viskores::Vec<viskores::Int32, 2>>())
+  else if (number_of_components == 2 &&
+           dyn_handle.IsBaseComponentType<viskores::Int32>())
   {
       SetFieldValuesFromViskoresUnknownArrayHandleVec<viskores::Int32, 2>(dyn_handle,
           zero_copy,
           output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Float32>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::Float32>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Float32>(dyn_handle,
                                   zero_copy,
                                   output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Float64>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::Float64>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Float64>(dyn_handle,
                                   zero_copy,
                                   output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Int8>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::Int8>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int8>(dyn_handle,
                               zero_copy,
                               output_values);
 
   }
-  else if(dyn_handle.IsValueType<viskores::Int32>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::Int32>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int32>(dyn_handle,
                               zero_copy,
                               output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::Int64>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::Int64>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::Int64>(dyn_handle,
                               zero_copy,
                               output_values);
 
   }
-  else if(dyn_handle.IsValueType<viskores::UInt32>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::UInt32>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::UInt32>(dyn_handle,
                               zero_copy,
                               output_values);
   }
-  else if(dyn_handle.IsValueType<viskores::UInt8>())
+  else if(number_of_components == 1 &&
+          dyn_handle.IsBaseComponentType<viskores::UInt8>())
   {
     SetFieldValuesFromViskoresUnknownArrayHandle<viskores::UInt8>(dyn_handle,
                               zero_copy,
