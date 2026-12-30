@@ -3221,7 +3221,8 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
             {
                 ASCENT_ERROR("Field '"<<field_name<<"' (topology: '" << topo_name <<
                              "') has "<<num_components<<" interleaved components. "
-                             "Interleaved N > 3 multi-component fields are not supported.");
+                             "Interleaved N > 3 multi-component fields are not yet supported. "
+                             "Please contact an Ascent developer.");
             }
 
             if (component_dtype.is_float32())
