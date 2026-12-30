@@ -889,6 +889,9 @@ void ExtractVector(viskores::cont::DataSet *dset,
   }
 }
 
+// Create a unit-stride Viskores view of one Blueprint mcarray component.
+// Compact, aligned component storage can be wrapped directly; other layouts are
+// copied into compact storage.
 template<typename T>
 viskores::cont::ArrayHandleStride<T>
 GetComponentStrideArray(const conduit::Node &component,
@@ -896,54 +899,55 @@ GetComponentStrideArray(const conduit::Node &component,
                         const std::string &field_name,
                         const bool zero_copy)
 {
-  if(num_vals == 0)
-  {
-    viskores::cont::ArrayHandle<T> empty;
-    return viskores::cont::ArrayHandleStride<T>(empty, 0, 1, 0);
-  }
+    if (num_vals == 0)
+    {
+        // With no logical values there is no component[0] to wrap.
+        viskores::cont::ArrayHandle<T> empty;
+        return viskores::cont::ArrayHandleStride<T>(empty, 0, 1, 0);
+    }
 
-  const conduit::DataType &dtype = component.dtype();
-  const index_t byte_stride = dtype.stride();
-  const bool native_stride = byte_stride > 0 && byte_stride % sizeof(T) == 0;
-  const bool aligned =
-    reinterpret_cast<std::uintptr_t>(component.element_ptr(0)) % alignof(T) == 0;
+    const conduit::DataType &dtype = component.dtype();
+    const void *component_data = component.element_ptr(0);
 
-  if(native_stride && aligned)
-  {
-    const viskores::Id element_stride =
-      static_cast<viskores::Id>(byte_stride / sizeof(T));
-    const viskores::Id expanded_size =
-      (static_cast<viskores::Id>(num_vals) - 1) * element_stride + 1;
-    const T *component_ptr = static_cast<const T*>(component.element_ptr(0));
-    const viskores::CopyFlag copy =
-      zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On;
-    viskores::cont::ArrayHandle<T> source_array =
-      viskores::cont::make_ArrayHandle(component_ptr, expanded_size, copy);
-    return viskores::cont::ArrayHandleStride<T>(source_array,
-                                               static_cast<viskores::Id>(num_vals),
-                                               element_stride,
-                                               0);
-  }
+    const bool compact_stride = dtype.stride() == sizeof(T);
+    // Reading through a T pointer requires the first component value to be
+    // aligned for T.
+    const bool aligned =
+        component_data != nullptr &&
+        reinterpret_cast<std::uintptr_t>(component_data) % alignof(T) == 0;
 
-  if(zero_copy)
-  {
-    ASCENT_LOG_DEBUG("Zero-copy requested, but field '" << field_name <<
-                     "' component '" << component.name() <<
-                     "' is not stored as aligned native-stride values. Copying component data.");
-  }
-
-  viskores::cont::ArrayHandle<T> compact;
-  compact.Allocate(static_cast<viskores::Id>(num_vals));
-  T *compact_ptr = vtkh::GetVISKORESPointer(compact);
-  const conduit::DataAccessor<T> vals = component.value();
-  for(int i = 0; i < num_vals; ++i)
-  {
-    compact_ptr[i] = vals[i];
-  }
-  return viskores::cont::ArrayHandleStride<T>(compact,
+    if (compact_stride && aligned)
+    {
+        viskores::cont::ArrayHandle<T> source_array =
+            viskores::cont::make_ArrayHandle(static_cast<const T*>(component_data),
                                              static_cast<viskores::Id>(num_vals),
-                                             1,
-                                             0);
+                                             zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On);
+        return viskores::cont::ArrayHandleStride<T>(source_array,
+                                                    static_cast<viskores::Id>(num_vals),
+                                                    1,
+                                                    0);
+    }
+
+    // Fall back to a compact copy for layouts that cannot be wrapped directly.
+    if(zero_copy)
+    {
+        ASCENT_LOG_DEBUG("Zero-copy requested, but field '" << field_name <<
+                         "' component '" << component.name() <<
+                         "' is not stored as compact aligned values. Copying component data.");
+    }
+
+    viskores::cont::ArrayHandle<T> compact;
+    compact.Allocate(static_cast<viskores::Id>(num_vals));
+    T *compact_ptr = vtkh::GetVISKORESPointer(compact);
+    const conduit::DataAccessor<T> vals = component.value();
+    for(int i = 0; i < num_vals; ++i)
+    {
+        compact_ptr[i] = vals[i];
+    }
+    return viskores::cont::ArrayHandleStride<T>(compact,
+                                               static_cast<viskores::Id>(num_vals),
+                                               1,
+                                               0);
 }
 
 
@@ -3201,6 +3205,13 @@ VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
         }
         else // array variable case
         {
+            if (interleaved)
+            {
+                ASCENT_ERROR("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                             "') has "<<num_components<<" interleaved components. "
+                             "Interleaved N > 3 multi-component fields are not supported.");
+            }
+
             if (component_dtype.is_float32())
             {
                 viskores::cont::ArrayHandleRecombineVec<float32> recombined;
