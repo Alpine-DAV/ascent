@@ -6,6 +6,7 @@ set(vtkh_rendering_headers
     AutoCamera.hpp
     ConnectivityProxy.hpp
     ConnectivityTracer.hpp
+    Light.hpp
     LineRenderer.hpp
     MeshConnectivityBuilder.hpp
     MeshConnectivityContainers.hpp

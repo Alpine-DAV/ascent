@@ -1,7 +1,7 @@
 diff --git a/viskores/rendering/raytracing/Camera.cxx b/viskores/rendering/raytracing/Camera.cxx
 --- a/viskores/rendering/raytracing/Camera.cxx
 +++ b/viskores/rendering/raytracing/Camera.cxx
-@@ -115,8 +115,10 @@ public:
+@@ -107,8 +107,10 @@ public:
      i += Minx;
      j += Miny;
      // Write out the global pixelId
@@ -14,21 +14,25 @@ diff --git a/viskores/rendering/raytracing/Camera.cxx b/viskores/rendering/raytr
  
      viskores::Float32 dot = viskores::Dot(ray_dir, ray_dir);
      viskores::Float32 sq_mag = viskores::Sqrt(dot);
-@@ -404,9 +406,11 @@ public:
+@@ -410,13 +412,15 @@ public:
      // Write out the global pixelId
      pixelIndex = static_cast<viskores::Id>(j * w + i);
  
 +    const Precision pixelCenterX = Precision(i) + Precision(0.5f);
 +    const Precision pixelCenterY = Precision(j) + Precision(0.5f);
      viskores::Vec<Precision, 3> ray_dir = nlook +
--      delta_x * ((2.f * Precision(i) - panX * Precision(w) - Precision(w)) / 2.0f) +
--      delta_y * ((2.f * Precision(j) - panY * Precision(h) - Precision(h)) / 2.0f);
-+      delta_x * ((2.f * pixelCenterX - panX * Precision(w) - Precision(w)) / 2.0f) +
-+      delta_y * ((2.f * pixelCenterY - panY * Precision(h) - Precision(h)) / 2.0f);
-     // avoid some numerical issues
-     for (viskores::Int32 d = 0; d < 3; ++d)
-     {
-@@ -1040,8 +1044,10 @@ void Camera::CreateDebugRayImp(viskores::Vec2i_32 pixel, Ray<Precision>& rays)
+       delta_x *
+-        (((Precision(ViewportRight) - Precision(ViewportLeft)) * Precision(i) +
++        (((Precision(ViewportRight) - Precision(ViewportLeft)) * pixelCenterX +
+           (Precision(ViewportLeft) - Precision(panX)) * Precision(w)) /
+          2.0f) +
+       delta_y *
+-        (((Precision(ViewportTop) - Precision(ViewportBottom)) * Precision(j) +
++        (((Precision(ViewportTop) - Precision(ViewportBottom)) * pixelCenterY +
+           (Precision(ViewportBottom) - Precision(panY)) * Precision(h)) /
+          2.0f);
+ 
+@@ -1078,8 +1082,10 @@ void Camera::CreateDebugRayImp(viskores::Vec2i_32 pixel, Ray<Precision>& rays)
    viskores::Vec<Precision, 3> ray_dir;
    int i = viskores::Int32(pixelIndex) % this->Width;
    int j = viskores::Int32(pixelIndex) / this->Height;

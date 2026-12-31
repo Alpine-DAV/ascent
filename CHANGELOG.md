@@ -8,7 +8,7 @@ and this project aspires to adhere to [Semantic Versioning](https://semver.org/s
 ### Preferred dependency versions for ascent@develop
 - cmake@3.26 or newer
 - conduit@0.9.9 or newer
-- viskores@1.2.0 (requires patches [patch1](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch) [patch2](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch) [patch3](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch) [patch4](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_1_viskores_diy_fmt_vs26_fix.patch) [patch5](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_14_viskores_pixel_center_rays.patch) )
+- viskores@main, commit [b2e17d2f](https://github.com/Viskores/viskores/commit/b2e17d2f042f0fb4a2349ab5311eaadb8ed5c144) (after 1.2.0; requires patches [patch1](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_1_viskores_diy_fmt_vs26_fix.patch) [patch2](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_12_14_viskores_pixel_center_rays.patch))
 - raja@v2025.09.0
 - umpire@v2025.09.0
 - camp@v2025.09.2
@@ -18,6 +18,7 @@ and this project aspires to adhere to [Semantic Versioning](https://semver.org/s
 ### Added
 
 ### Changed
+- Updated to a development version of Viskores (after 1.2.0), which includes the Viskores patches for rendering rays without a camera, extrusion and MIR fixes.
 
 ### Fixed
 - Patched Viskores to use pixel centers for ray tracing, as opposed to pixel corners.
@@ -26,7 +27,7 @@ and this project aspires to adhere to [Semantic Versioning](https://semver.org/s
 ### Preferred dependency versions for ascent@0.9.6
 - cmake@3.26 or newer
 - conduit@0.9.9 or newer
-- viskores@1.2.0 (requires patches [patch1](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch) [patch2](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch) [patch3](https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch))
+- viskores@1.2.0 (requires patches [patch1](https://github.com/Alpine-DAV/ascent/blob/v0.9.6/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch) [patch2](https://github.com/Alpine-DAV/ascent/blob/v0.9.6/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch) [patch3](https://github.com/Alpine-DAV/ascent/blob/v0.9.6/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch))
 - raja@v2025.09.0
 - umpire@v2025.09.0
 - camp@v2025.09.2
