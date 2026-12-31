@@ -265,6 +265,122 @@ render_multi_group_fields(const Node &data,
 
 //-----------------------------------------------------------------------------
 inline void
+render_sampled_multi_group_slices(const Node &data,
+                                  const std::string &output_path,
+                                  const int num_groups,
+                                  const int cycle = 0)
+{
+    ASSERT_GT(num_groups, 0);
+
+    int par_rank = 0;
+#ifdef ROVER_TEST_MPI_ENABLED
+    MPI_Comm_rank(COMM, &par_rank);
+#endif
+    const bool is_root = (0 == par_rank);
+
+    if (is_root)
+    {
+        ASCENT_INFO("Executing render_sampled_multi_group_slices\n");
+    }
+
+    std::vector<int> group_indices;
+    const auto add_group_index = [&group_indices](const int group_index)
+    {
+        for (const int existing_index : group_indices)
+        {
+            if (existing_index == group_index)
+            {
+                return;
+            }
+        }
+        group_indices.push_back(group_index);
+    };
+
+    add_group_index(0);
+    add_group_index(num_groups / 2);
+    add_group_index(num_groups - 1);
+
+    std::vector<std::string> fields {
+        "optical_depth",
+        "intensities"
+    };
+
+    Node pipelines;
+    Node scenes;
+    Node actions;
+
+    Node &add_pipelines = actions.append();
+    add_pipelines["action"] = "add_pipelines";
+
+    Node &add_scenes = actions.append();
+    add_scenes["action"] = "add_scenes";
+
+    int counter = 1;
+    std::vector<std::string> image_prefixes;
+
+    for (const auto &field : fields)
+    {
+        for (const int group_index : group_indices)
+        {
+            const double z_val = static_cast<double>(group_index) + 0.5;
+            const std::string group_name = "g" + std::to_string(group_index);
+            const std::string pipeline_name = "pl" + std::to_string(counter);
+            const std::string scene_name = "s" + std::to_string(counter);
+            const std::string plot_name = "p" + std::to_string(counter);
+            const std::string render_name = "r" + std::to_string(counter);
+            const std::string image_prefix = output_path + "_" + field + "_" + group_name;
+
+            remove_test_image(image_prefix, cycle);
+            image_prefixes.push_back(image_prefix);
+
+            // Slice through the image topology at the cell center for this energy group.
+            pipelines[pipeline_name]["f1"]["type"] = "slice";
+            pipelines[pipeline_name]["f1"]["params"]["topology"] = "image_topo";
+            pipelines[pipeline_name]["f1"]["params"]["point"]["x"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["point"]["y"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["point"]["z"] = z_val;
+            pipelines[pipeline_name]["f1"]["params"]["normal"]["x"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["normal"]["y"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["normal"]["z"] = 1.0;
+
+            scenes[scene_name]["plots"][plot_name]["type"] = "pseudocolor";
+            scenes[scene_name]["plots"][plot_name]["field"] = field;
+            scenes[scene_name]["plots"][plot_name]["pipeline"] = pipeline_name;
+            scenes[scene_name]["renders"][render_name]["image_prefix"] = image_prefix;
+
+            counter += 1;
+        }
+    }
+
+    add_pipelines["pipelines"] = pipelines;
+    add_scenes["scenes"] = scenes;
+
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+#ifdef ROVER_TEST_MPI_ENABLED
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+#endif
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    ascent.close();
+
+    if (is_root)
+    {
+        char cycle_str[50];
+        snprintf(cycle_str, sizeof(cycle_str), "%06d", cycle);
+
+        for (const auto &image_prefix : image_prefixes)
+        {
+            const std::string image_path = image_prefix + "_" + cycle_str + ".png";
+            EXPECT_TRUE(check_test_file(image_path)) << image_path;
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------
+inline void
 get_default_baseline(Node &baseline_data,
                      const Node &params,
                      const int cycle = 0)

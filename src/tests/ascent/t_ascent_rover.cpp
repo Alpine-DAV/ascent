@@ -1116,8 +1116,8 @@ TEST(ascent_rover, test_xray_blueprint_many_groups)
     }
 
     const int num_groups = 4;
-    const int image_width = 11;
-    const int image_height = 11;
+    const int image_width = 10;
+    const int image_height = 10;
 
     // Test names
     const std::string query_name = "tout_rover_xray_blueprint_many_groups";
@@ -1174,6 +1174,9 @@ TEST(ascent_rover, test_xray_blueprint_many_groups)
     ASSERT_TRUE(output_domain.has_path("fields/intensities/values"));
     EXPECT_EQ(output_domain["fields/intensities/values"].dtype().number_of_elements(),
               image_width * image_height * num_groups);
+
+    // Render sampled energy group slices to exercise the Blueprint result.
+    render_sampled_multi_group_slices(xray_blueprint_output, query_path, num_groups, cycle);
 
     // Dump info
     const std::string msg = "Wrote XRay blueprint output with more than three energy groups";
@@ -1249,6 +1252,9 @@ TEST(ascent_rover, test_xray_blueprint_sixty_groups)
     ASSERT_TRUE(output_domain.has_path("fields/intensities/values"));
     EXPECT_EQ(output_domain["fields/intensities/values"].dtype().number_of_elements(),
               image_width * image_height * num_groups);
+
+    // Render sampled energy group slices to exercise the Blueprint result.
+    render_sampled_multi_group_slices(xray_blueprint_output, query_path, num_groups, cycle);
 
     // Dump info
     const std::string msg = "Wrote XRay blueprint output with 60 energy groups";
