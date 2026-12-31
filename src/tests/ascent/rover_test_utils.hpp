@@ -470,15 +470,11 @@ get_multi_group_curv3d_data(Node &data,
     {
         int64 num_elements = data[child]["fields/d/values"].dtype().number_of_elements();
 
-        float32_array d_vals  = data[child]["fields/d/values"].value();
-        float32_array p_vals  = data[child]["fields/p/values"].value();
+        float32_accessor d_vals  = data[child]["fields/d/values"].value();
+        float32_accessor p_vals  = data[child]["fields/p/values"].value();
 
         for (int group = 0; group < num_groups; group++)
         {
-            const float32 scale = (group == 0) ? 1.0f :
-                                  (group == 1) ? 6.0f :
-                                  (group == 2) ? 3.0f :
-                                                 static_cast<float32>(group + 1);
             const std::string d_name = "d" + std::to_string(group);
             const std::string p_name = "p" + std::to_string(group);
 
@@ -486,14 +482,14 @@ get_multi_group_curv3d_data(Node &data,
             data[child]["fields/p_multi/values/" + p_name].set(DataType::float32(num_elements));
 
             float32_array d_group_vals =
-              data[child]["fields/d_multi/values/" + d_name].value();
+                data[child]["fields/d_multi/values/" + d_name].value();
             float32_array p_group_vals =
-              data[child]["fields/p_multi/values/" + p_name].value();
+                data[child]["fields/p_multi/values/" + p_name].value();
 
             for (int i = 0; i < num_elements; i++)
             {
-                d_group_vals[i] = d_vals[i] * scale;
-                p_group_vals[i] = p_vals[i] * scale;
+                d_group_vals[i] = d_vals[i] * i;
+                p_group_vals[i] = p_vals[i] * i;
             }
         }
 
