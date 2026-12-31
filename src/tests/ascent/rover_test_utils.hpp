@@ -368,13 +368,9 @@ render_sampled_multi_group_slices(const Node &data,
 
     if (is_root)
     {
-        char cycle_str[50];
-        snprintf(cycle_str, sizeof(cycle_str), "%06d", cycle);
-
         for (const auto &image_prefix : image_prefixes)
         {
-            const std::string image_path = image_prefix + "_" + cycle_str + ".png";
-            EXPECT_TRUE(check_test_file(image_path)) << image_path;
+            EXPECT_TRUE(check_test_image(image_prefix, 0.01f, cycle));
         }
     }
 }
