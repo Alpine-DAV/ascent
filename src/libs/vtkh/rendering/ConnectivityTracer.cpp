@@ -860,6 +860,180 @@ public:
   }
 };
 
+bool UseRuntimeComponentField(const viskores::cont::UnknownArrayHandle& field_data)
+{
+  return field_data.GetNumberOfComponentsFlat() > 3;
+}
+
+// These small helpers are templated so dispatcher.Invoke sees the concrete
+// array-handle type chosen by the Trace... functions.
+template <typename FloatType, typename AbsorptionArrayType>
+void RunAbsorptionOnlyWorklet(viskores::worklet::DispatcherMapField<Integrate>& dispatcher,
+                              viskores::rendering::raytracing::Ray<FloatType>& rays,
+                              detail::RayTracking<FloatType>& tracker,
+                              const AbsorptionArrayType& absorption_values,
+                              viskores::cont::ArrayHandle<FloatType>& optical_depth)
+{
+  dispatcher.Invoke(rays.Status,
+                    *(tracker.EnterDist),
+                    *(tracker.ExitDist),
+                    rays.Distance,
+                    absorption_values,
+                    optical_depth,
+                    rays.HitIdx);
+}
+
+template <typename FloatType>
+void TraceAbsorptionOnly(viskores::worklet::DispatcherMapField<Integrate>& dispatcher,
+                         viskores::rendering::raytracing::Ray<FloatType>& rays,
+                         detail::RayTracking<FloatType>& tracker,
+                         const viskores::cont::UnknownArrayHandle& absorption_data,
+                         viskores::cont::ArrayHandle<FloatType>& optical_depth)
+{
+  // The Viskores dispatcher already handles scalar, 2-component, and
+  // 3-component fields. Fields with more components need an explicit typed
+  // runtime-vector view so the worklet can iterate over all energy groups.
+  if (!UseRuntimeComponentField(absorption_data))
+  {
+    RunAbsorptionOnlyWorklet(dispatcher, rays, tracker, absorption_data, optical_depth);
+    return;
+  }
+
+  if (absorption_data.IsBaseComponentType<viskores::Float32>())
+  {
+    auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float32>();
+    RunAbsorptionOnlyWorklet(dispatcher, rays, tracker, absorption_values, optical_depth);
+  }
+  else if (absorption_data.IsBaseComponentType<viskores::Float64>())
+  {
+    auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float64>();
+    RunAbsorptionOnlyWorklet(dispatcher, rays, tracker, absorption_values, optical_depth);
+  }
+  else
+  {
+    throw viskores::cont::ErrorBadValue(
+      "ConnectivityTracer only supports Float32 and Float64 fields with more than three components.");
+  }
+}
+
+template <typename FloatType, typename AbsorptionArrayType, typename EmissionArrayType>
+void RunAbsorptionAndEmissionWorklet(
+  viskores::worklet::DispatcherMapField<IntegrateEmission>& dispatcher,
+  viskores::rendering::raytracing::Ray<FloatType>& rays,
+  detail::RayTracking<FloatType>& tracker,
+  const AbsorptionArrayType& absorption_values,
+  const EmissionArrayType& emission_values,
+  viskores::cont::ArrayHandle<FloatType>& absorption,
+  viskores::cont::ArrayHandle<FloatType>& emission,
+  viskores::cont::ArrayHandle<FloatType>& optical_depth)
+{
+  dispatcher.Invoke(rays.Status,
+                    *(tracker.EnterDist),
+                    *(tracker.ExitDist),
+                    rays.Distance,
+                    absorption_values,
+                    emission_values,
+                    absorption,
+                    emission,
+                    optical_depth,
+                    rays.HitIdx);
+}
+
+template <typename FloatType>
+void TraceAbsorptionAndEmission(
+  viskores::worklet::DispatcherMapField<IntegrateEmission>& dispatcher,
+  viskores::rendering::raytracing::Ray<FloatType>& rays,
+  detail::RayTracking<FloatType>& tracker,
+  const viskores::cont::UnknownArrayHandle& absorption_data,
+  const viskores::cont::UnknownArrayHandle& emission_data,
+  viskores::cont::ArrayHandle<FloatType>& absorption,
+  viskores::cont::ArrayHandle<FloatType>& emission,
+  viskores::cont::ArrayHandle<FloatType>& optical_depth)
+{
+  const bool absorption_runtime = UseRuntimeComponentField(absorption_data);
+  const bool emission_runtime = UseRuntimeComponentField(emission_data);
+  if (absorption_runtime != emission_runtime)
+  {
+    throw viskores::cont::ErrorBadValue(
+      "ConnectivityTracer requires absorption and emission to have the same number of components.");
+  }
+
+  if (!absorption_runtime)
+  {
+    RunAbsorptionAndEmissionWorklet(dispatcher,
+                                    rays,
+                                    tracker,
+                                    absorption_data,
+                                    emission_data,
+                                    absorption,
+                                    emission,
+                                    optical_depth);
+    return;
+  }
+
+  if (absorption_data.IsBaseComponentType<viskores::Float32>() &&
+      emission_data.IsBaseComponentType<viskores::Float32>())
+  {
+    auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float32>();
+    auto emission_values = emission_data.ExtractArrayFromComponents<viskores::Float32>();
+    RunAbsorptionAndEmissionWorklet(dispatcher,
+                                    rays,
+                                    tracker,
+                                    absorption_values,
+                                    emission_values,
+                                    absorption,
+                                    emission,
+                                    optical_depth);
+  }
+  else if (absorption_data.IsBaseComponentType<viskores::Float32>() &&
+           emission_data.IsBaseComponentType<viskores::Float64>())
+  {
+    auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float32>();
+    auto emission_values = emission_data.ExtractArrayFromComponents<viskores::Float64>();
+    RunAbsorptionAndEmissionWorklet(dispatcher,
+                                    rays,
+                                    tracker,
+                                    absorption_values,
+                                    emission_values,
+                                    absorption,
+                                    emission,
+                                    optical_depth);
+  }
+  else if (absorption_data.IsBaseComponentType<viskores::Float64>() &&
+           emission_data.IsBaseComponentType<viskores::Float32>())
+  {
+    auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float64>();
+    auto emission_values = emission_data.ExtractArrayFromComponents<viskores::Float32>();
+    RunAbsorptionAndEmissionWorklet(dispatcher,
+                                    rays,
+                                    tracker,
+                                    absorption_values,
+                                    emission_values,
+                                    absorption,
+                                    emission,
+                                    optical_depth);
+  }
+  else if (absorption_data.IsBaseComponentType<viskores::Float64>() &&
+           emission_data.IsBaseComponentType<viskores::Float64>())
+  {
+    auto absorption_values = absorption_data.ExtractArrayFromComponents<viskores::Float64>();
+    auto emission_values = emission_data.ExtractArrayFromComponents<viskores::Float64>();
+    RunAbsorptionAndEmissionWorklet(dispatcher,
+                                    rays,
+                                    tracker,
+                                    absorption_values,
+                                    emission_values,
+                                    absorption,
+                                    emission,
+                                    optical_depth);
+  }
+  else
+  {
+    throw viskores::cont::ErrorBadValue(
+      "ConnectivityTracer only supports Float32 and Float64 fields with more than three components.");
+  }
+}
+
 //
 //  IdentifyMissedRay is a debugging routine that detects
 //  rays that fail to have any value because of a external
@@ -1325,35 +1499,29 @@ void ConnectivityTracer::IntegrateCells(viskores::rendering::raytracing::Ray<Flo
   timer.Start();
 
   viskores::cont::ArrayHandle<FloatType> optical_depth = rays.GetBuffer("optical_depths").Buffer;
+  const viskores::cont::UnknownArrayHandle absorption_data = ScalarField.GetData();
 
   if (HasEmission)
   {
     viskores::cont::ArrayHandle<FloatType> absorption = rays.Buffers.at(0).Buffer;
     viskores::cont::ArrayHandle<FloatType> emission = rays.GetBuffer("emission").Buffer;
+    const viskores::cont::UnknownArrayHandle emission_data = EmissionField.GetData();
     viskores::worklet::DispatcherMapField<IntegrateEmission> dispatcher(IntegrateEmission(NumEnergyGroups,
                                                                                           UnitScalar,
                                                                                           DivideEmisByAbsorb));
-    dispatcher.Invoke(rays.Status,
-                      *(tracker.EnterDist),
-                      *(tracker.ExitDist),
-                      rays.Distance,
-                      ScalarField.GetData(),
-                      EmissionField.GetData(),
-                      absorption,
-                      emission,
-                      optical_depth,
-                      rays.HitIdx);
+    TraceAbsorptionAndEmission(dispatcher,
+                               rays,
+                               tracker,
+                               absorption_data,
+                               emission_data,
+                               absorption,
+                               emission,
+                               optical_depth);
   }
   else
   {
     viskores::worklet::DispatcherMapField<Integrate> dispatcher(Integrate(NumEnergyGroups, UnitScalar));
-    dispatcher.Invoke(rays.Status,
-                      *(tracker.EnterDist),
-                      *(tracker.ExitDist),
-                      rays.Distance,
-                      ScalarField.GetData(),
-                      optical_depth,
-                      rays.HitIdx);
+    TraceAbsorptionOnly(dispatcher, rays, tracker, absorption_data, optical_depth);
   }
 
   IntegrateTime += timer.GetElapsedTime();

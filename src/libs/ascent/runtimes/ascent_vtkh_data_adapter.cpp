@@ -41,6 +41,8 @@
 #include <viskores/cont/ArrayCopy.h>
 #include <viskores/cont/ArrayHandleCompositeVector.h>
 #include <viskores/cont/ArrayHandlePermutation.h>
+#include <viskores/cont/ArrayHandleRecombineVec.h>
+#include <viskores/cont/ArrayHandleStride.h>
 #include <viskores/cont/ArrayHandle.h>
 #include <viskores/cont/ArrayHandleExtractComponent.h>
 #include <viskores/cont/CoordinateSystem.h>
@@ -887,6 +889,79 @@ void ExtractVector(viskores::cont::DataSet *dset,
   }
 }
 
+// Create a unit-stride Viskores view of one Blueprint mcarray component.
+// Compact, aligned component storage can be wrapped directly; other layouts are
+// copied into compact storage.
+template<typename T>
+viskores::cont::ArrayHandleStride<T>
+GetComponentStrideArray(const conduit::Node &component,
+                        const int num_vals,
+                        const std::string &field_name,
+                        const bool zero_copy)
+{
+    constexpr bool is_float64 = std::is_same<T, float64>::value;
+    static_assert(is_float64 || std::is_same<T, float32>::value,
+                  "Blueprint multi-component fields are expected to be float32 or float64");
+
+    if (num_vals == 0)
+    {
+        // With no logical values there is no component[0] to wrap.
+        viskores::cont::ArrayHandle<T> empty;
+        return viskores::cont::ArrayHandleStride<T>(empty, 0, 1, 0);
+    }
+
+    const conduit::DataType &dtype = component.dtype();
+    const void *component_data = component.element_ptr(0);
+
+    const bool compact_stride = num_vals <= 1 || dtype.stride() == sizeof(T);
+    // Reading through a T pointer requires the first component value to be
+    // aligned for T.
+    const bool aligned =
+        component_data != nullptr &&
+        reinterpret_cast<std::uintptr_t>(component_data) % alignof(T) == 0;
+
+    if (compact_stride && aligned)
+    {
+        viskores::cont::ArrayHandle<T> source_array =
+            viskores::cont::make_ArrayHandle(static_cast<const T*>(component_data),
+                                             static_cast<viskores::Id>(num_vals),
+                                             zero_copy ? viskores::CopyFlag::Off : viskores::CopyFlag::On);
+        return viskores::cont::ArrayHandleStride<T>(source_array, static_cast<viskores::Id>(num_vals), 1, 0);
+    }
+
+    // Fall back to a compact copy for layouts that cannot be wrapped directly.
+    if (zero_copy)
+    {
+        ASCENT_LOG_DEBUG("Zero-copy requested, but field '" << field_name <<
+                         "' component '" << component.name() <<
+                         "' is not stored as compact aligned values. Copying component data.");
+    }
+
+    viskores::cont::ArrayHandle<T> compact;
+    compact.Allocate(static_cast<viskores::Id>(num_vals));
+    T *compact_ptr = vtkh::GetVISKORESPointer(compact);
+    if (compact_stride && component_data != nullptr)
+    {
+        memcpy(compact_ptr, component_data, sizeof(T) * num_vals);
+    }
+    else
+    {
+        Node n_tmp;
+        n_tmp.set_external(is_float64 ? DataType::float64(num_vals)
+                                      : DataType::float32(num_vals),
+                           compact_ptr);
+        if(is_float64)
+        {
+            component.to_float64_array(n_tmp);
+        }
+        else
+        {
+            component.to_float32_array(n_tmp);
+        }
+    }
+    return viskores::cont::ArrayHandleStride<T>(compact, static_cast<viskores::Id>(num_vals), 1, 0);
+}
+
 
 void ViskoresCellShape(const std::string &shape_type,
                    viskores::UInt8 &shape_id,
@@ -1328,32 +1403,16 @@ VTKHDataAdapter::BlueprintToViskoresDataSet(const Node &node,
                          result,
                          zero_copy);
             }
-            else if(num_children == 2 )
-            {
-              AddVectorField(field_name,
-                             n_field,
-                             topo_name,
-                             neles,
-                             nverts,
-                             result,
-                             2,
-                             zero_copy);
-            }
-            else if(num_children == 3 )
-            {
-              AddVectorField(field_name,
-                             n_field,
-                             topo_name,
-                             neles,
-                             nverts,
-                             result,
-                             3,
-                             zero_copy);
-            }
             else
             {
-              //ASCENT_INFO("skipping field "<<field_name<<" with "<<num_children<<" comps");
-	      continue;
+              AddMultiComponentField(field_name,
+                                     n_field,
+                                     topo_name,
+                                     neles,
+                                     nverts,
+                                     result,
+                                     num_children,
+                                     zero_copy);
             }
         }
     }
@@ -2948,207 +3007,253 @@ VTKHDataAdapter::AddField(const std::string &field_name,
 
 }
 
+//-----------------------------------------------------------------------------
 void
-VTKHDataAdapter::AddVectorField(const std::string &field_name,
-                                const Node &n_field,
-                                const std::string &topo_name,
-                                int neles,
-                                int nverts,
-                                viskores::cont::DataSet *dset,
-                                const int dims,
-                                bool zero_copy)                 // attempt to zero copy
+VTKHDataAdapter::AddMultiComponentField(const std::string &field_name,
+                                        const Node &n_field,
+                                        const std::string &topo_name,
+                                        int neles,
+                                        int nverts,
+                                        viskores::cont::DataSet *dset,
+                                        const int num_components,
+                                        bool zero_copy)                 // attempt to zero copy
 {
     string assoc_str = n_field["association"].as_string();
 
     viskores::cont::Field::Association viskores_assoc = viskores::cont::Field::Association::Any;
     if(assoc_str == "vertex")
     {
-      viskores_assoc = viskores::cont::Field::Association::Points;
+        viskores_assoc = viskores::cont::Field::Association::Points;
     }
     else if(assoc_str == "element")
     {
-      viskores_assoc = viskores::cont::Field::Association::Cells;
+        viskores_assoc = viskores::cont::Field::Association::Cells;
     }
     else
     {
-      ASCENT_INFO("Viskores conversion does not support field assoc "<<assoc_str<<". Skipping");
-      return;
+        ASCENT_INFO("Viskores conversion does not support field assoc "<<assoc_str<<". Skipping");
+        return;
     }
-
 
     const Node &n_vals = n_field["values"];
     const int num_vals = (assoc_str == "vertex") ? nverts : neles;
-    int num_components = n_field["values"].number_of_children();
 
-    if(n_vals.child(0).dtype().number_of_elements() < num_vals)
+    if(num_components < 1)
     {
-      ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
-                  "') number of values "<<n_vals.child(0).dtype().number_of_elements()<<
-                  " does not match the number of "
-                  <<(assoc_str == "vertex" ? "points " : "elements ")
-                  <<num_vals<<". Skipping");
-      return;
+        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                    "') has no components. Skipping");
+        return;
+    }
+
+    const conduit::DataType &component_dtype = n_vals.child(0).dtype();
+    if(!component_dtype.is_float32() && !component_dtype.is_float64())
+    {
+        ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                    "') has unsupported multi-component type " <<
+                    component_dtype.name() << ". Skipping");
+        return;
+    }
+
+    for (int c = 0; c < num_components; c ++)
+    {
+        const conduit::Node &component = n_vals.child(c);
+        const conduit::DataType &dtype = component.dtype();
+        if(dtype.number_of_elements() < num_vals)
+        {
+            ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                        "') component "<<component.name()<<" has " <<
+                        dtype.number_of_elements()<<" values but expected at least " <<
+                        num_vals<<". Skipping");
+            return;
+        }
+
+        const bool same_type =
+            (component_dtype.is_float32() && dtype.is_float32()) ||
+            (component_dtype.is_float64() && dtype.is_float64());
+        if (!same_type)
+        {
+            ASCENT_INFO("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                        "') has mixed component types. Skipping");
+            return;
+        }
     }
 
     const conduit::Node &u = n_field["values"].child(0);
-    bool interleaved = conduit::blueprint::mcarray::is_interleaved(n_vals);
+    const bool interleaved = conduit::blueprint::mcarray::is_interleaved(n_vals);
     try
     {
-        bool supported_type = false;
-
-        if(interleaved)
+        if (num_components == 3)
         {
-            if(dims == 3)
+            if (interleaved)
             {
-              // we compile vtk-h with fp types
-              if(u.dtype().is_float32())
-              {
+                // we compile vtk-h with fp types
+                if(u.dtype().is_float32())
+                {
+                    using Vec3f32 = viskores::Vec<viskores::Float32,3>;
+                    const Vec3f32 *vec_ptr = reinterpret_cast<const Vec3f32*>(u.as_float32_ptr());
 
-                using Vec3f32 = viskores::Vec<viskores::Float32,3>;
-                const Vec3f32 *vec_ptr = reinterpret_cast<const Vec3f32*>(u.as_float32_ptr());
+                    dset->AddField(detail::GetVectorField(vec_ptr,
+                                                          num_vals,
+                                                          field_name,
+                                                          assoc_str,
+                                                          topo_name,
+                                                          zero_copy));
+                }
+                else if(u.dtype().is_float64())
+                {
+                    using Vec3f64 = viskores::Vec<viskores::Float64,3>;
+                    const Vec3f64 *vec_ptr = reinterpret_cast<const Vec3f64*>(u.as_float64_ptr());
 
-                dset->AddField(detail::GetVectorField(vec_ptr,
-                                                      num_vals,
-                                                      field_name,
-                                                      assoc_str,
-                                                      topo_name,
-                                                      zero_copy));
-                supported_type = true;
-              }
-              else if(u.dtype().is_float64())
-              {
-
-                using Vec3f64 = viskores::Vec<viskores::Float64,3>;
-                const Vec3f64 *vec_ptr = reinterpret_cast<const Vec3f64*>(u.as_float64_ptr());
-
-                dset->AddField(detail::GetVectorField(vec_ptr,
-                                                      num_vals,
-                                                      field_name,
-                                                      assoc_str,
-                                                      topo_name,
-                                                      zero_copy));
-                supported_type = true;
-              }
-            }
-            else if(dims == 2)
-            {
-              // we compile vtk-h with fp types
-              if(u.dtype().is_float32())
-              {
-
-                using Vec2f32 = viskores::Vec<viskores::Float32,2>;
-                const Vec2f32 *vec_ptr = reinterpret_cast<const Vec2f32*>(u.as_float32_ptr());
-
-                dset->AddField(detail::GetVectorField(vec_ptr,
-                                                      num_vals,
-                                                      field_name,
-                                                      assoc_str,
-                                                      topo_name,
-                                                      zero_copy));
-                supported_type = true;
-              }
-              else if(u.dtype().is_float64())
-              {
-
-                using Vec2f64 = viskores::Vec<viskores::Float64,2>;
-                const Vec2f64 *vec_ptr = reinterpret_cast<const Vec2f64*>(u.as_float64_ptr());
-
-                dset->AddField(detail::GetVectorField(vec_ptr,
-                                                      num_vals,
-                                                      field_name,
-                                                      assoc_str,
-                                                      topo_name,
-                                                      zero_copy));
-                supported_type = true;
-              }
+                    dset->AddField(detail::GetVectorField(vec_ptr,
+                                                          num_vals,
+                                                          field_name,
+                                                          assoc_str,
+                                                          topo_name,
+                                                          zero_copy));
+                }
             }
             else
             {
-              ASCENT_ERROR("Vector unsupported dims " << dims);
+                // we have a vector with 3 separate arrays
+                // While viskores supports ArrayHandleCompositeVectors for
+                // coordinate systems, it does not support composites
+                // for fields. Thus we have to copy the data.
+                const conduit::Node &v = n_field["values"].child(1);
+                const conduit::Node &w = n_field["values"].child(2);
+
+                if(u.dtype().is_float32())
+                {
+                    detail::ExtractVector<float32>(dset,
+                                                   u,
+                                                   v,
+                                                   w,
+                                                   num_vals,
+                                                   num_components,
+                                                   field_name,
+                                                   assoc_str,
+                                                   topo_name,
+                                                   zero_copy);
+                }
+                else if(u.dtype().is_float64())
+                {
+                    detail::ExtractVector<float64>(dset,
+                                                   u,
+                                                   v,
+                                                   w,
+                                                   num_vals,
+                                                   num_components,
+                                                   field_name,
+                                                   assoc_str,
+                                                   topo_name,
+                                                   zero_copy);
+                }
             }
         }
-        else
+        else if (num_components == 2)
         {
-          // we have a vector with 2/3 separate arrays
-          // While viskores supports ArrayHandleCompositeVectors for
-          // coordinate systems, it does not support composites
-          // for fields. Thus we have to copy the data.
-          if(dims == 3)
-          {
-            const conduit::Node &v = n_field["values"].child(1);
-            const conduit::Node &w = n_field["values"].child(2);
+            if (interleaved)
+            {
+                // we compile vtk-h with fp types
+                if(u.dtype().is_float32())
+                {
+                    using Vec2f32 = viskores::Vec<viskores::Float32,2>;
+                    const Vec2f32 *vec_ptr = reinterpret_cast<const Vec2f32*>(u.as_float32_ptr());
 
-            if(u.dtype().is_float32())
-            {
-              detail::ExtractVector<float32>(dset,
-                                             u,
-                                             v,
-                                             w,
-                                             num_vals,
-                                             dims,
-                                             field_name,
-                                             assoc_str,
-                                             topo_name,
-                                             zero_copy);
+                    dset->AddField(detail::GetVectorField(vec_ptr,
+                                                          num_vals,
+                                                          field_name,
+                                                          assoc_str,
+                                                          topo_name,
+                                                          zero_copy));
+                }
+                else if(u.dtype().is_float64())
+                {
+                    using Vec2f64 = viskores::Vec<viskores::Float64,2>;
+                    const Vec2f64 *vec_ptr = reinterpret_cast<const Vec2f64*>(u.as_float64_ptr());
+
+                    dset->AddField(detail::GetVectorField(vec_ptr,
+                                                          num_vals,
+                                                          field_name,
+                                                          assoc_str,
+                                                          topo_name,
+                                                          zero_copy));
+                }
             }
-            else if(u.dtype().is_float64())
+            else
             {
-              detail::ExtractVector<float64>(dset,
-                                             u,
-                                             v,
-                                             w,
-                                             num_vals,
-                                             dims,
-                                             field_name,
-                                             assoc_str,
-                                             topo_name,
-                                             zero_copy);
+                // we have a vector with 2 separate arrays
+                // While viskores supports ArrayHandleCompositeVectors for
+                // coordinate systems, it does not support composites
+                // for fields. Thus we have to copy the data.
+                const conduit::Node &v = n_field["values"].child(1);
+                conduit::Node fake_w;
+                if(u.dtype().is_float32())
+                {
+                    detail::ExtractVector<float32>(dset,
+                                                   u,
+                                                   v,
+                                                   fake_w,
+                                                   num_vals,
+                                                   num_components,
+                                                   field_name,
+                                                   assoc_str,
+                                                   topo_name,
+                                                   zero_copy);
+                }
+                else if(u.dtype().is_float64())
+                {
+                    detail::ExtractVector<float64>(dset,
+                                                   u,
+                                                   v,
+                                                   fake_w,
+                                                   num_vals,
+                                                   num_components,
+                                                   field_name,
+                                                   assoc_str,
+                                                   topo_name,
+                                                   zero_copy);
+                }
             }
-          }
-          else if(dims == 2)
-          {
-            const conduit::Node &v = n_field["values"].child(1);
-            conduit::Node fake_w;
-            if(u.dtype().is_float32())
+        }
+        else // array variable case
+        {
+            if (interleaved)
             {
-              detail::ExtractVector<float32>(dset,
-                                             u,
-                                             v,
-                                             fake_w,
-                                             num_vals,
-                                             dims,
-                                             field_name,
-                                             assoc_str,
-                                             topo_name,
-                                             zero_copy);
+                ASCENT_ERROR("Field '"<<field_name<<"' (topology: '" << topo_name <<
+                             "') has "<<num_components<<" interleaved components. "
+                             "Interleaved N > 3 multi-component fields are not yet supported. "
+                             "Please contact an Ascent developer.");
             }
-            else if(u.dtype().is_float64())
+
+            if (component_dtype.is_float32())
             {
-              detail::ExtractVector<float64>(dset,
-                                             u,
-                                             v,
-                                             fake_w,
-                                             num_vals,
-                                             dims,
-                                             field_name,
-                                             assoc_str,
-                                             topo_name,
-                                             zero_copy);
+                viskores::cont::ArrayHandleRecombineVec<float32> recombined;
+                for (int c = 0; c < num_components; c ++)
+                {
+                    recombined.AppendComponentArray(
+                        detail::GetComponentStrideArray<float32>(n_vals.child(c), num_vals, field_name, zero_copy));
+                }
+                dset->AddField(viskores::cont::Field(field_name, viskores_assoc, recombined));
             }
-          }
-          else
-          {
-            ASCENT_ERROR("Vector unsupported dims " << dims);
-          }
+            else
+            {
+                viskores::cont::ArrayHandleRecombineVec<float64> recombined;
+                for (int c = 0; c < num_components; c ++)
+                {
+                    recombined.AppendComponentArray(
+                        detail::GetComponentStrideArray<float64>(n_vals.child(c), num_vals, field_name, zero_copy));
+                }
+                dset->AddField(viskores::cont::Field(field_name, viskores_assoc, recombined));
+            }
         }
     }
     catch (viskores::cont::Error error)
     {
         ASCENT_ERROR("Viskores exception:" << error.GetMessage());
     }
-
 }
 
+//-----------------------------------------------------------------------------
 void
 VTKHDataAdapter::AddMatSets(const std::string &matset_name,
                             const conduit::Node &n_matset,

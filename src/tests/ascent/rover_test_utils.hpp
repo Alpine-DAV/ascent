@@ -265,6 +265,118 @@ render_multi_group_fields(const Node &data,
 
 //-----------------------------------------------------------------------------
 inline void
+render_sampled_multi_group_slices(const Node &data,
+                                  const std::string &output_path,
+                                  const int num_groups,
+                                  const int cycle = 0)
+{
+    ASSERT_GT(num_groups, 0);
+
+    int par_rank = 0;
+#ifdef ROVER_TEST_MPI_ENABLED
+    MPI_Comm_rank(COMM, &par_rank);
+#endif
+    const bool is_root = (0 == par_rank);
+
+    if (is_root)
+    {
+        ASCENT_INFO("Executing render_sampled_multi_group_slices\n");
+    }
+
+    std::vector<int> group_indices;
+    const auto add_group_index = [&group_indices](const int group_index)
+    {
+        for (const int existing_index : group_indices)
+        {
+            if (existing_index == group_index)
+            {
+                return;
+            }
+        }
+        group_indices.push_back(group_index);
+    };
+
+    add_group_index(0);
+    add_group_index(num_groups / 2);
+    add_group_index(num_groups - 1);
+
+    std::vector<std::string> fields {
+        "optical_depth",
+        "intensities"
+    };
+
+    Node pipelines;
+    Node scenes;
+    Node actions;
+
+    Node &add_pipelines = actions.append();
+    add_pipelines["action"] = "add_pipelines";
+
+    Node &add_scenes = actions.append();
+    add_scenes["action"] = "add_scenes";
+
+    int counter = 1;
+    std::vector<std::string> image_prefixes;
+
+    for (const auto &field : fields)
+    {
+        for (const int group_index : group_indices)
+        {
+            const double z_val = static_cast<double>(group_index) + 0.5;
+            const std::string group_name = "g" + std::to_string(group_index);
+            const std::string pipeline_name = "pl" + std::to_string(counter);
+            const std::string scene_name = "s" + std::to_string(counter);
+            const std::string plot_name = "p" + std::to_string(counter);
+            const std::string render_name = "r" + std::to_string(counter);
+            const std::string image_prefix = output_path + "_" + field + "_" + group_name;
+
+            remove_test_image(image_prefix, cycle);
+            image_prefixes.push_back(image_prefix);
+
+            // Slice through the image topology at the cell center for this energy group.
+            pipelines[pipeline_name]["f1"]["type"] = "slice";
+            pipelines[pipeline_name]["f1"]["params"]["topology"] = "image_topo";
+            pipelines[pipeline_name]["f1"]["params"]["point"]["x"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["point"]["y"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["point"]["z"] = z_val;
+            pipelines[pipeline_name]["f1"]["params"]["normal"]["x"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["normal"]["y"] = 0.0;
+            pipelines[pipeline_name]["f1"]["params"]["normal"]["z"] = 1.0;
+
+            scenes[scene_name]["plots"][plot_name]["type"] = "pseudocolor";
+            scenes[scene_name]["plots"][plot_name]["field"] = field;
+            scenes[scene_name]["plots"][plot_name]["pipeline"] = pipeline_name;
+            scenes[scene_name]["renders"][render_name]["image_prefix"] = image_prefix;
+
+            counter += 1;
+        }
+    }
+
+    add_pipelines["pipelines"] = pipelines;
+    add_scenes["scenes"] = scenes;
+
+    Ascent ascent;
+    Node ascent_opts;
+    ascent_opts["exceptions"] = "forward";
+#ifdef ROVER_TEST_MPI_ENABLED
+    ascent_opts["mpi_comm"] = MPI_Comm_c2f(COMM);
+#endif
+    ascent.open(ascent_opts);
+    ascent.publish(data);
+    ascent.execute(actions);
+    ascent.close();
+
+    if (is_root)
+    {
+        for (const auto &image_prefix : image_prefixes)
+        {
+            EXPECT_TRUE(check_test_image(image_prefix, 0.01f, cycle));
+        }
+    }
+}
+
+//-----------------------------------------------------------------------------
+inline void
 get_default_baseline(Node &baseline_data,
                      const Node &params,
                      const int cycle = 0)
@@ -448,7 +560,8 @@ get_mpi_braid_multi_domain_test_data(Node &data,
 
 //-----------------------------------------------------------------------------
 inline void
-get_multi_group_curv3d_data(Node &data)
+get_multi_group_curv3d_data(Node &data,
+                            const int num_groups = 3)
 {
     // Load dataset and verify blueprint
     const std::string &filename = "multi_curv3d_blueprint.cycle_000048.root";
@@ -469,34 +582,31 @@ get_multi_group_curv3d_data(Node &data)
     {
         int64 num_elements = data[child]["fields/d/values"].dtype().number_of_elements();
 
-        // Allocate new arrays
-        data[child]["fields/d_multi/values/d0"].set(DataType::float32(num_elements));
-        data[child]["fields/d_multi/values/d1"].set(DataType::float32(num_elements));
-        data[child]["fields/d_multi/values/d2"].set(DataType::float32(num_elements));
-        data[child]["fields/p_multi/values/p0"].set(DataType::float32(num_elements));
-        data[child]["fields/p_multi/values/p1"].set(DataType::float32(num_elements));
-        data[child]["fields/p_multi/values/p2"].set(DataType::float32(num_elements));
+        float32_accessor d_vals  = data[child]["fields/d/values"].value();
+        float32_accessor p_vals  = data[child]["fields/p/values"].value();
 
-        // Get array accessors
-        float32_array d_vals  = data[child]["fields/d/values"].value();
-        float32_array p_vals  = data[child]["fields/p/values"].value();
-        float32_array d0_vals = data[child]["fields/d_multi/values/d0"].value();
-        float32_array d1_vals = data[child]["fields/d_multi/values/d1"].value();
-        float32_array d2_vals = data[child]["fields/d_multi/values/d2"].value();
-        float32_array p0_vals = data[child]["fields/p_multi/values/p0"].value();
-        float32_array p1_vals = data[child]["fields/p_multi/values/p1"].value();
-        float32_array p2_vals = data[child]["fields/p_multi/values/p2"].value();
-
-        // Create additional fields by scaling existing ones
-        for (int i = 0; i < num_elements; i++)
+        for (int group = 0; group < num_groups; group++)
         {
-            d0_vals[i] = d_vals[i];
-            d1_vals[i] = d_vals[i] * 6.0f;
-            d2_vals[i] = d_vals[i] * 3.0f;
+            const float32 scale = (group == 0) ? 1.0f :
+                                  (group == 1) ? 6.0f :
+                                  (group == 2) ? 3.0f :
+                                                 static_cast<float32>(group + 1);
+            const std::string d_name = "d" + std::to_string(group);
+            const std::string p_name = "p" + std::to_string(group);
 
-            p0_vals[i] = p_vals[i];
-            p1_vals[i] = p_vals[i] * 6.0f;
-            p2_vals[i] = p_vals[i] * 3.0f;
+            data[child]["fields/d_multi/values/" + d_name].set(DataType::float32(num_elements));
+            data[child]["fields/p_multi/values/" + p_name].set(DataType::float32(num_elements));
+
+            float32_array d_group_vals =
+                data[child]["fields/d_multi/values/" + d_name].value();
+            float32_array p_group_vals =
+                data[child]["fields/p_multi/values/" + p_name].value();
+
+            for (int i = 0; i < num_elements; i++)
+            {
+                d_group_vals[i] = d_vals[i] * scale;
+                p_group_vals[i] = p_vals[i] * scale;
+            }
         }
 
         // Set topology and association for new fields
