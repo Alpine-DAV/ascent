@@ -475,6 +475,10 @@ get_multi_group_curv3d_data(Node &data,
 
         for (int group = 0; group < num_groups; group++)
         {
+            const float32 scale = (group == 0) ? 1.0f :
+                                  (group == 1) ? 6.0f :
+                                  (group == 2) ? 3.0f :
+                                                 static_cast<float32>(group + 1);
             const std::string d_name = "d" + std::to_string(group);
             const std::string p_name = "p" + std::to_string(group);
 
@@ -488,8 +492,8 @@ get_multi_group_curv3d_data(Node &data,
 
             for (int i = 0; i < num_elements; i++)
             {
-                d_group_vals[i] = d_vals[i] * i;
-                p_group_vals[i] = p_vals[i] * i;
+                d_group_vals[i] = d_vals[i] * scale;
+                p_group_vals[i] = p_vals[i] * scale;
             }
         }
 

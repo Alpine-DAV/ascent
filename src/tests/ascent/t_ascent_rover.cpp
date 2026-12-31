@@ -1008,8 +1008,8 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups)
     baseline_data["xray_view/far_plane"] = 320.156219482422;
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
-    baseline_data["xray_data/intensity_max"] = 446.725311279297;
-    baseline_data["xray_data/optical_depth_max"] = 107037.296875;
+    baseline_data["xray_data/intensity_max"] = 2.94868206977844;
+    baseline_data["xray_data/optical_depth_max"] = 749.168884277344;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
@@ -1090,7 +1090,7 @@ TEST(ascent_rover, test_xray_blueprint_multiple_groups_absorption_only)
     baseline_data["xray_view/far_plane"] = 320.156219482422;
     baseline_data["xray_data/detector_width"] = 3.69684552235394;
     baseline_data["xray_data/detector_height"] = 3.69684552235394;
-    baseline_data["xray_data/optical_depth_max"] = 107037.2890625;
+    baseline_data["xray_data/optical_depth_max"] = 749.168884277344;
 
     // Diff the baseline data with our new output
     const Node &state_output = xray_blueprint_output["domain_000000/state"];
