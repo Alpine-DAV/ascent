@@ -1,4 +1,5 @@
 #include "Renderer.hpp"
+#include <vtkh/rendering/Light.hpp>
 #include <vtkh/compositing/Compositor.hpp>
 
 #include <vtkh/Logger.hpp>
@@ -268,6 +269,7 @@ Renderer::DoExecute()
 
     Render::viskoresCanvas &canvas = m_renders[i].GetCanvas();
     const viskoresCamera &camera = m_renders[i].GetCamera();
+    m_mapper->SetLightPosition(DefaultLightPosition(camera));
     bool tile_image = false;
     viskores::Int32 tile_width = 0;
     viskores::Int32 tile_height = 0;

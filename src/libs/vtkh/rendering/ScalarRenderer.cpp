@@ -1,4 +1,5 @@
 #include "ScalarRenderer.hpp"
+#include <vtkh/rendering/Light.hpp>
 #include <vtkh/compositing/PayloadCompositor.hpp>
 
 #include <vtkh/vtkh.hpp>
@@ -377,6 +378,7 @@ ScalarRenderer::DoExecute()
       Result res;
       if(m_mode == "camera")
       {
+          renderers[dom].SetLightPosition(DefaultLightPosition(m_camera));
           res = renderers[dom].Render(m_camera);
       }
       else if(m_mode == "rays")

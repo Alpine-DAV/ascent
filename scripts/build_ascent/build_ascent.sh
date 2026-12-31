@@ -691,8 +691,15 @@ fi # if enable_hip || enable_sycl
 ################
 # Viskores
 ################
-viskores_version=1.2.0
-viskores_src_dir=$(ospath ${source_dir}/viskores-${viskores_version})
+# Development version: Viskores main, after the 1.2.0 release.
+# When updating, change both the commit and the version (from `git describe`),
+# since the version names the build and install directories.
+# Note: Viskores PR #502, merged after this commit, breaks the depth test between
+#       plots in 2D (t_ascent_render_2d_mixed). Only update to a commit that
+#       includes the fix: https://github.com/Viskores/viskores/pull/508
+viskores_commit=b2e17d2f042f0fb4a2349ab5311eaadb8ed5c144
+viskores_version=1.2.0-222-gb2e17d2f
+viskores_src_dir=$(ospath ${source_dir}/viskores-${viskores_commit})
 viskores_build_dir=$(ospath ${build_dir}/viskores-${viskores_version})
 viskores_install_dir=$(ospath ${install_dir}/viskores-${viskores_version}/)
 viskores_tarball=$(ospath ${source_dir}/viskores-v${viskores_version}.tar.gz)
@@ -702,18 +709,17 @@ if [ ! -d ${viskores_install_dir} ]; then
 if ${build_viskores}; then
 if [ ! -f ${viskores_tarball} ]; then
   echo "**** Downloading ${viskores_tarball}"
-  curl -L https://github.com/Viskores/viskores/archive/refs/tags/v${viskores_version}.tar.gz -o ${viskores_tarball}
+  curl -L https://github.com/Viskores/viskores/archive/${viskores_commit}.tar.gz -o ${viskores_tarball}
 fi
 if [ ! -d ${viskores_src_dir} ]; then
   echo "**** Extracting ${viskores_tarball}"
   tar ${tar_extra_args} -xzf ${viskores_tarball} -C ${source_dir}
 
-  # apply patches
+  # apply patches that are not yet in Viskores main
+  #  - diy fmt: https://github.com/Viskores/viskores/pull/494
+  #  - pixel centers: https://github.com/Viskores/viskores/pull/509
   cd ${viskores_src_dir}
   echo "**** Applying Patches to ${viskores_tarball}"
-  patch -p1 < ${script_dir}/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch
-  patch -p1 < ${script_dir}/2026_09_15_viskores_extrusion_connectivity.patch
-  patch -p1 < ${script_dir}/2026_09_28_viskores_mir_fixes.patch
   patch -p1 < ${script_dir}/2026_12_1_viskores_diy_fmt_vs26_fix.patch
   patch -p1 < ${script_dir}/2026_12_14_viskores_pixel_center_rays.patch
   cd ${root_dir}

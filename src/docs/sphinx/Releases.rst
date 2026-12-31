@@ -40,7 +40,7 @@ Preferred dependency versions for ascent@0.9.6
 
  * cmake@3.26 or newer
  * conduit@0.9.9 or newer
- * viskores@1.2.0 (requires patches `patch1 <https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch>`_ `patch2 <https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch>`_ `patch3 <https://github.com/Alpine-DAV/ascent/blob/develop/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch>`_ )
+ * viskores@1.2.0 (requires patches `patch1 <https://github.com/Alpine-DAV/ascent/blob/v0.9.6/scripts/build_ascent/2026_08_13_viskores-add-plumbing-for-rays-wo-camera.patch>`_ `patch2 <https://github.com/Alpine-DAV/ascent/blob/v0.9.6/scripts/build_ascent/2026_09_15_viskores_extrusion_connectivity.patch>`_ `patch3 <https://github.com/Alpine-DAV/ascent/blob/v0.9.6/scripts/build_ascent/2026_09_28_viskores_mir_fixes.patch>`_ )
  * raja@v2025.09.0
  * umpire@v2025.09.0
  * camp@v2025.09.2
